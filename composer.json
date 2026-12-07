@@ -1,0 +1,65 @@
+{
+    "name": "agroezinger/laravel-backup-webdav",
+    "description": "Upload spatie/laravel-backup archives to any WebDAV server in chunks, and run daily backups reliably on shared hosting (URL cron with catch-up) or with a regular scheduler.",
+    "keywords": [
+        "agroezinger",
+        "laravel",
+        "backup",
+        "spatie",
+        "webdav",
+        "nextcloud",
+        "shared-hosting",
+        "cron"
+    ],
+    "homepage": "https://github.com/agroezinger/laravel-backup-webdav",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Alexander Groezinger",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "illuminate/console": "^11.28|^12.0|^13.0",
+        "illuminate/contracts": "^11.28|^12.0|^13.0",
+        "illuminate/http": "^11.28|^12.0|^13.0",
+        "illuminate/support": "^11.28|^12.0|^13.0",
+        "spatie/laravel-backup": "^9.0|^10.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.26",
+        "orchestra/testbench": "^10.8|^11.0",
+        "pestphp/pest": "^3.8|^4.0",
+        "pestphp/pest-plugin-laravel": "^3.2|^4.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Agroezinger\\BackupWebdav\\": "src"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Agroezinger\\BackupWebdav\\Tests\\": "tests"
+        }
+    },
+    "scripts": {
+        "cs": "pint --parallel",
+        "test": "pest --no-coverage"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Agroezinger\\BackupWebdav\\BackupWebdavServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
