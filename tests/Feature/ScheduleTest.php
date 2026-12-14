@@ -1,12 +1,14 @@
 <?php
 
 use Agroezinger\BackupWebdav\BackupWebdav;
+use Agroezinger\BackupWebdav\Runs\ProcessLock;
 use Agroezinger\BackupWebdav\Scheduling\DailyCatchUp;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 
 function dueCommands(): array
 {
@@ -45,26 +47,26 @@ it('schedules the backup with a plain dailyAt in scheduler mode', function () {
     config(['backup-webdav.schedule' => ['enabled' => true, 'mode' => 'scheduler', 'at' => '02:00', 'timezone' => 'Europe/Berlin']]);
 
     $this->travelTo(CarbonImmutable::parse('2026-12-07 02:00', 'Europe/Berlin'));
-    expect(dueCommands())->toContain('backup:run');
+    expect(dueCommands())->toContain('backup-webdav:request');
 
     $this->travelTo(CarbonImmutable::parse('2026-12-07 02:01', 'Europe/Berlin'));
-    expect(dueCommands())->not->toContain('backup:run');
+    expect(dueCommands())->not->toContain('backup-webdav:request');
 });
 
 it('catches up a missed backup in url-cron mode', function () {
     config(['backup-webdav.schedule' => ['enabled' => true, 'mode' => 'url-cron', 'at' => '02:00', 'timezone' => 'Europe/Berlin']]);
 
     $this->travelTo(CarbonImmutable::parse('2026-12-07 09:05', 'Europe/Berlin'));
-    expect(dueCommands())->toContain('backup:run');
+    expect(dueCommands())->toContain('backup-webdav:request');
 
     BackupWebdav::backupTask()->markStarted();
-    expect(dueCommands())->not->toContain('backup:run');
+    expect(dueCommands())->not->toContain('backup-webdav:request');
 });
 
 it('does not schedule anything when disabled', function () {
     config(['backup-webdav.schedule.enabled' => false]);
 
-    expect(collect(app(Schedule::class)->events())->map->command->filter()->implode(' '))->not->toContain('backup:run');
+    expect(collect(app(Schedule::class)->events())->map->command->filter()->implode(' '))->not->toContain('backup-webdav:request');
 });
 
 it('offers dailyWithCatchUp for the app\'s own commands', function () {
@@ -99,4 +101,21 @@ it('creates public/cron.php with the given php binary', function () {
     $this->artisan('backup-webdav:install-cron')->assertFailed();
 
     unlink($target);
+});
+
+it('starts the processor only when there is work and nobody else is at it', function () {
+    config(['backup-webdav.schedule.enabled' => false]);
+    expect(dueCommands())->not->toContain('backup-webdav:process');
+
+    BackupWebdav::request();
+    expect(dueCommands())->toContain('backup-webdav:process');
+
+    app(ProcessLock::class)->acquire();
+    expect(dueCommands())->not->toContain('backup-webdav:process');
+});
+
+it('does not break the scheduler before the tables exist', function () {
+    Schema::drop('backup_webdav_runs');
+
+    expect(dueCommands())->not->toContain('backup-webdav:process');
 });

@@ -1,0 +1,160 @@
+<?php
+
+namespace Agroezinger\BackupWebdav\Runs;
+
+use Agroezinger\BackupWebdav\Enums\BackupType;
+use Agroezinger\BackupWebdav\Enums\RunStatus;
+use Agroezinger\BackupWebdav\Enums\RunTrigger;
+use Agroezinger\BackupWebdav\Models\BackupRun;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Spatie\Backup\BackupDestination\BackupDestination;
+use Spatie\Backup\Events\BackupHasFailed;
+use Spatie\Backup\Events\BackupWasSuccessful;
+use Throwable;
+
+/**
+ * Follows `backup:run` through its events and writes the progress to the current run. Also records backups started
+ * directly (SSH, the app's own schedule); those upload right away in the same process.
+ *
+ * Recording errors are reported but never break the backup itself.
+ */
+final class RunRecorder
+{
+    private ?BackupRun $run = null;
+
+    private bool $uploadsItself = true;
+
+    public function __construct(
+        private readonly ProcessLock $lock,
+        private readonly RunUploader $uploader,
+    ) {}
+
+    /** The caller holds the lock and takes care of the upload (RunProcessor). */
+    public function follow(BackupRun $run): void
+    {
+        $this->run = $run;
+        $this->uploadsItself = false;
+    }
+
+    public function stop(): void
+    {
+        $this->run = null;
+        $this->uploadsItself = true;
+    }
+
+    public function commandStarting(CommandStarting $event): void
+    {
+        if ($event->command !== 'backup:run' || $this->run !== null) {
+            return;
+        }
+
+        // Two backups would empty each other's temporary directory
+        if (! $this->acquireLock()) {
+            throw new RuntimeException(__('backup-webdav::messages.already_running'));
+        }
+
+        $this->guard(fn () => $this->startConsoleRun(match (true) {
+            $event->input->hasParameterOption('--only-db', true) => BackupType::Database,
+            $event->input->hasParameterOption('--only-files', true) => BackupType::Files,
+            default => BackupType::Full,
+        }));
+    }
+
+    public function commandFinished(CommandFinished $event): void
+    {
+        if ($event->command !== 'backup:run' || ! $this->uploadsItself || ! $this->lock->isHeldHere()) {
+            return;
+        }
+
+        $this->guard(function () use ($event) {
+            if ($this->run?->status->isCreating()) {
+                $this->run->finishWith(RunStatus::Failed, "backup:run ended with exit code {$event->exitCode}.");
+            }
+        });
+        $this->stop();
+        $this->lock->release();
+    }
+
+    public function phase(RunStatus $status): void
+    {
+        $this->guard(function () use ($status) {
+            $run = $this->run ?? $this->startConsoleRun(BackupType::Full);
+            if ($run->status !== $status) { // several databases = several events
+                $run->enter($status);
+            }
+        });
+    }
+
+    public function stored(BackupWasSuccessful $event): void
+    {
+        $this->guard(function () use ($event) {
+            $run = $this->run ?? $this->startConsoleRun(BackupType::Full);
+            if ($run->path !== null) {
+                return; // several destination disks: the first one is uploaded
+            }
+
+            $backup = BackupDestination::create($event->diskName, $event->backupName)->newestBackup();
+            if ($backup === null) {
+                return;
+            }
+
+            $run->update([
+                'status' => RunStatus::UploadPending,
+                'disk' => $event->diskName,
+                'path' => $backup->path(),
+                'size_bytes' => (int) $backup->sizeInBytes(),
+                // Flat in the target directory; prefixed with the backup name so parts of several apps stay apart
+                'remote_name' => Str::slug($event->backupName).'-'.basename($backup->path()),
+            ]);
+
+            if ($this->uploadsItself) {
+                $this->uploader->finish($run);
+            }
+        });
+    }
+
+    public function failed(BackupHasFailed $event): void
+    {
+        $this->guard(function () use ($event) {
+            $run = $this->run ?? $this->startConsoleRun(BackupType::Full);
+            if ($run->path === null && ! $run->status->isFinished()) { // else only one of several disks failed
+                $run->finishWith(RunStatus::Failed, $event->exception->getMessage());
+            }
+        });
+    }
+
+    private function startConsoleRun(BackupType $type): BackupRun
+    {
+        $this->run = BackupRun::create([
+            'trigger' => RunTrigger::Console, 'type' => $type, 'status' => RunStatus::Requested, 'started_at' => now(),
+        ]);
+        $this->run->enter(RunStatus::Preparing);
+
+        return $this->run;
+    }
+
+    /** RunProcessor::hasWork() takes the lock for an instant to probe it, so try more than once. */
+    private function acquireLock(): bool
+    {
+        for ($try = 0; $try < 5; $try++) {
+            if ($this->lock->acquire()) {
+                return true;
+            }
+            usleep(100_000);
+        }
+
+        return false;
+    }
+
+    private function guard(callable $callback): void
+    {
+        try {
+            $callback();
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+}

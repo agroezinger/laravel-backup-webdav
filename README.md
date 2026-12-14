@@ -6,8 +6,10 @@ hosting with a web cron.
 
 - **Chunked upload**: archives are uploaded in parts (`name.zip.part01`, `.part02`, …) so no single request hits
   upload size or time limits. Plain HTTP (`PUT` / `MKCOL`), no WebDAV library needed.
-- **Hands-off**: runs after every successful `backup:run`, deletes the local archive once uploaded (optional), keeps
-  it and sends a mail when the upload fails.
+- **Resumable**: every uploaded part is recorded. After an error or a killed process the upload continues at the first
+  missing part, and the local archive is deleted (optional) only after the parts were checked on the server.
+- **Recorded**: every backup has a run with status, progress, duration, size and error, see [Runs](#runs).
+- **No queue**: backups are run by the scheduler, so no queue worker timeout can kill them.
 - **Two schedule modes**: a plain `dailyAt()` for servers with a real cron or `schedule:work`, or a *catch-up* mode
   for shared hosting where a web cron calls `public/cron.php`. A missed call at exactly 02:00 no longer skips the
   whole day.
@@ -24,6 +26,7 @@ hosting with a web cron.
 
 ```bash
 composer require agroezinger/laravel-backup-webdav
+php artisan migrate
 php artisan vendor:publish --tag=backup-webdav-config   # optional
 ```
 
@@ -52,7 +55,7 @@ Without `BACKUP_WEBDAV_URL` nothing is uploaded and archives stay local.
 
 ## Scheduling
 
-The package schedules `backup:run` itself (daily at `BACKUP_WEBDAV_SCHEDULE_AT`, default `02:00`). Remove your own
+The package requests a full backup itself (daily at `BACKUP_WEBDAV_SCHEDULE_AT`, default `02:00`). Remove your own
 `backup:run` schedule entry, or set `BACKUP_WEBDAV_SCHEDULE=false` to keep scheduling it yourself.
 
 ### Regular server (default)
@@ -102,6 +105,39 @@ $next = DailyCatchUp::make('reports-import', '04:30', 'Europe/Berlin')->nextRun(
 $nextBackup = \Agroezinger\BackupWebdav\BackupWebdav::backupTask()->nextRun();
 ```
 
+## Runs
+
+`backup-webdav:process` is scheduled every minute and starts only when there is something to do. It runs requested
+backups, continues interrupted uploads and reports backups whose process died.
+
+```php
+use Agroezinger\BackupWebdav\BackupWebdav;
+use Agroezinger\BackupWebdav\Enums\BackupType;
+use Agroezinger\BackupWebdav\Models\BackupRun;
+use Agroezinger\BackupWebdav\Runs\BackupProgress;
+
+BackupWebdav::request(BackupType::Full, by: $user->name);   // e.g. from a button, starts within a minute
+
+$run = BackupRun::latest('id')->first();
+$run->status;                                // requested, dumping, zipping, uploading, completed, failed, aborted, …
+BackupProgress::of($run)->percent;           // exact for uploads, estimated for the zip
+```
+
+- **Only one at a time**: a file lock (`flock`) keeps two backups from deleting each other's temporary files. A direct
+  `backup:run` is refused while another backup is running. The lock file must be on a local disk.
+- **Killed process**: the operating system frees the lock, so the next minute notices. An upload continues; an
+  unfinished archive is marked as aborted and mailed, but not restarted.
+- **Failed upload**: tried again after 1, 5, 15 and 60 minutes, then mailed. `RunUploader::retry($run)` starts over.
+- **Direct `backup:run`** (SSH, your own schedule) is recorded too and uploads right away in the same process.
+- **Stale alert**: a daily mail when the last complete backup is too old. It needs the cron itself, so it cannot tell
+  you that the cron is down.
+
+### Changing settings at runtime
+
+`Runs\Settings` stores `upload_enabled`, `delete_local_after_upload`, `keep_local`, `stale_alert_enabled` and
+`stale_alert_hours` in the database, e.g. for an admin page. A stored value wins over the config. Credentials always
+come from the `.env`.
+
 ## Restoring
 
 Download all parts of one backup and join them:
@@ -129,6 +165,13 @@ in `AppServiceProvider::boot()`:
 | `webdav.chunk_mb` | `BACKUP_WEBDAV_CHUNK_MB` | `50` |
 | `webdav.timeout` | `BACKUP_WEBDAV_TIMEOUT` | `600` s per request |
 | `webdav.retries`, `.retry_delay_ms` | `BACKUP_WEBDAV_RETRIES`, `_RETRY_DELAY_MS` | `3`, `5000` |
+| `upload_enabled` | `BACKUP_WEBDAV_UPLOAD` | `true` |
+| `upload_retry_minutes` | – | `[1, 5, 15, 60]` |
+| `keep_local` | `BACKUP_WEBDAV_KEEP_LOCAL` | `null` (all) |
+| `history_days` | `BACKUP_WEBDAV_HISTORY_DAYS` | `90` |
+| `stale_alert.enabled`, `.hours` | `BACKUP_WEBDAV_STALE_ALERT`, `_STALE_ALERT_HOURS` | `true`, `26` |
+| `process.enabled`, `.background` | `BACKUP_WEBDAV_PROCESS`, `_PROCESS_BACKGROUND` | `true`, `true` |
+| `lock_file` | `BACKUP_WEBDAV_LOCK_FILE` | `storage/framework/backup-webdav.lock` |
 | `delete_local_after_upload` | `BACKUP_WEBDAV_DELETE_LOCAL` | `true` |
 | `notify_mail` | `BACKUP_WEBDAV_NOTIFY_MAIL` | `backup.notifications.mail.to` |
 | `schedule.enabled` | `BACKUP_WEBDAV_SCHEDULE` | `true` |
@@ -138,7 +181,7 @@ in `AppServiceProvider::boot()`:
 | `mariadb_use_mysqldump` | `BACKUP_WEBDAV_MARIADB_USE_MYSQLDUMP` | `true` |
 
 Retention is left to the WebDAV side (local archives are deleted after upload), so `backup:clean` is usually not
-needed. Set `BACKUP_WEBDAV_DELETE_LOCAL=false` to keep local copies and run `backup:clean` yourself.
+needed. To keep local copies, set `BACKUP_WEBDAV_DELETE_LOCAL=false` and limit them with `BACKUP_WEBDAV_KEEP_LOCAL`.
 
 ## Testing
 

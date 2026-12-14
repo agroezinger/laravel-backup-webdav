@@ -2,6 +2,10 @@
 
 namespace Agroezinger\BackupWebdav;
 
+use Agroezinger\BackupWebdav\Enums\BackupType;
+use Agroezinger\BackupWebdav\Enums\RunStatus;
+use Agroezinger\BackupWebdav\Enums\RunTrigger;
+use Agroezinger\BackupWebdav\Models\BackupRun;
 use Agroezinger\BackupWebdav\Scheduling\DailyCatchUp;
 use Closure;
 use Illuminate\Support\Facades\Gate;
@@ -32,5 +36,15 @@ final class BackupWebdav
             (string) config('backup-webdav.schedule.at', '02:00'),
             config('backup-webdav.schedule.timezone'),
         );
+    }
+
+    /**
+     * Request a backup; `backup-webdav:process` runs it within a minute. Returns the waiting run if the same
+     * type is already requested.
+     */
+    public static function request(BackupType $type = BackupType::Full, RunTrigger $trigger = RunTrigger::Manual, ?string $by = null): BackupRun
+    {
+        return BackupRun::query()->where('status', RunStatus::Requested)->where('type', $type)->first()
+            ?? BackupRun::create(['trigger' => $trigger, 'type' => $type, 'status' => RunStatus::Requested, 'triggered_by' => $by]);
     }
 }

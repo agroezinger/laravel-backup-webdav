@@ -1,10 +1,11 @@
 <?php
 
+use Agroezinger\BackupWebdav\Enums\RunStatus;
+use Agroezinger\BackupWebdav\Models\BackupRun;
 use Agroezinger\BackupWebdav\WebdavUploader;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Backup\Events\BackupWasSuccessful;
 
@@ -49,21 +50,21 @@ it('keeps the local backup when configured', function () {
     Storage::disk('backups')->assertExists('My App/2026-12-01-02-00-00.zip');
 });
 
-it('keeps the backup, logs and mails when the upload fails', function () {
-    config(['backup-webdav.notify_mail' => 'ops@example.test']);
+it('keeps the backup, logs and tries again later when the upload fails', function () {
     Storage::fake('backups');
     Storage::disk('backups')->put('My App/2026-12-01-02-00-00.zip', 'zip-content');
     Http::fake(['*' => Http::response('', 507)]);
     Log::spy();
-    Mail::fake();
 
     event(new BackupWasSuccessful('backups', 'My App'));
 
     Log::shouldHaveReceived('error')->withArgs(fn ($message) => str_contains($message, 'WebDAV upload failed'))->once();
     Storage::disk('backups')->assertExists('My App/2026-12-01-02-00-00.zip');
+    expect(BackupRun::sole()->status)->toBe(RunStatus::UploadPending)
+        ->and(BackupRun::sole()->next_attempt_at)->not->toBeNull();
 });
 
-it('does nothing without credentials', function () {
+it('only records the backup without credentials', function () {
     config(['backup-webdav.webdav.url' => null]);
     Http::fake();
     Storage::fake('backups');
@@ -72,4 +73,6 @@ it('does nothing without credentials', function () {
     event(new BackupWasSuccessful('backups', 'My App'));
 
     Http::assertNothingSent();
+    Storage::disk('backups')->assertExists('My App/2026-12-01-02-00-00.zip');
+    expect(BackupRun::sole()->status)->toBe(RunStatus::Completed)->and(BackupRun::sole()->uploaded_at)->toBeNull();
 });

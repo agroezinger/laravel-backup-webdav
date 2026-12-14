@@ -45,11 +45,8 @@ final class WebdavUploader
                 break;
             }
 
-            $name = sprintf('%s.part%02d', $fileName, $part);
-            $response = $this->client()->withBody($data, 'application/octet-stream')->put($this->url($directory.'/'.$name));
-            if ($response->failed()) {
-                throw new RuntimeException("WebDAV: upload of {$name} failed (HTTP {$response->status()})");
-            }
+            $name = self::partName($fileName, $part);
+            $this->put($directory, $name, $data);
 
             $uploaded[] = $name;
             $part++;
@@ -59,8 +56,53 @@ final class WebdavUploader
         return $uploaded;
     }
 
+    public static function partName(string $fileName, int $part): string
+    {
+        return sprintf('%s.part%02d', $fileName, $part);
+    }
+
+    public function directory(): string
+    {
+        return trim((string) $this->config['directory'], '/');
+    }
+
+    public function chunkBytes(): int
+    {
+        return max(1, $this->config['chunk_mb']) * 1024 * 1024;
+    }
+
+    public function put(string $directory, string $name, string $data): void
+    {
+        $response = $this->client()->withBody($data, 'application/octet-stream')->put($this->url($directory.'/'.$name));
+        if ($response->failed()) {
+            throw new RuntimeException("WebDAV: upload of {$name} failed (HTTP {$response->status()})");
+        }
+    }
+
+    /** Size of an uploaded file, 0 if it does not exist, null if the server does not tell. */
+    public function size(string $directory, string $name): ?int
+    {
+        $url = $this->url($directory.'/'.$name);
+
+        $head = $this->client()->head($url);
+        if ($head->status() === 404) {
+            return 0;
+        }
+        if ($head->successful() && (int) $head->header('Content-Length') > 0) {
+            return (int) $head->header('Content-Length');
+        }
+
+        // Some servers and proxies drop the length of HEAD responses
+        $propfind = $this->client()->withHeaders(['Depth' => '0'])->send('PROPFIND', $url);
+        if ($propfind->status() === 404) {
+            return 0;
+        }
+
+        return preg_match('~<(?:\w+:)?getcontentlength[^>]*>\s*(\d+)\s*<~i', $propfind->body(), $match) ? (int) $match[1] : null;
+    }
+
     /** Create the directory segment by segment (MKCOL; 405 = already exists). */
-    private function ensureDirectory(string $directory): void
+    public function ensureDirectory(string $directory): void
     {
         $path = '';
         foreach (array_filter(explode('/', $directory)) as $segment) {
