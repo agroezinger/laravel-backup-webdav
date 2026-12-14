@@ -28,10 +28,14 @@
         "spatie/laravel-backup": "^9.0|^10.0"
     },
     "require-dev": {
+        "filament/filament": "^5.0",
         "laravel/pint": "^1.26",
         "orchestra/testbench": "^10.8|^11.0",
         "pestphp/pest": "^3.8|^4.0",
         "pestphp/pest-plugin-laravel": "^3.2|^4.0"
+    },
+    "suggest": {
+        "filament/filament": "Version 5 for the backup page with live status, history and settings"
     },
     "autoload": {
         "psr-4": {

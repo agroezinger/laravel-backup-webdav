@@ -56,6 +56,24 @@ final class Settings
         return $stored === null ? config($configKey) : json_decode((string) $stored->value, true);
     }
 
+    /** @return array<string, mixed> */
+    public function all(): array
+    {
+        return array_map(fn (string $key) => $this->get($key), array_combine(array_keys(self::KEYS), array_keys(self::KEYS)));
+    }
+
+    /**
+     * Store several values. One that equals the config is not stored, so later changes of the config still apply.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function save(array $values): void
+    {
+        foreach ($values as $key => $value) {
+            isset(self::KEYS[$key]) && $value == config(self::KEYS[$key]) ? $this->forget($key) : $this->set($key, $value);
+        }
+    }
+
     public function set(string $key, mixed $value): void
     {
         if (! isset(self::KEYS[$key])) {

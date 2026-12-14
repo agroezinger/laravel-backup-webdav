@@ -13,8 +13,8 @@ hosting with a web cron.
 - **Two schedule modes**: a plain `dailyAt()` for servers with a real cron or `schedule:work`, or a *catch-up* mode
   for shared hosting where a web cron calls `public/cron.php`. A missed call at exactly 02:00 no longer skips the
   whole day.
-- **Extras for real-world hosting**: `mysqldump` for MariaDB (many hosts lack `mariadb-dump`), gate helper for
-  [filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup), and a
+- **Filament page** (optional): live status, history and settings, see [Filament page](#filament-page).
+- **Extras for real-world hosting**: `mysqldump` for MariaDB (many hosts lack `mariadb-dump`) and a
   `dailyWithCatchUp()` macro for your own daily commands.
 
 ## Requirements
@@ -102,7 +102,7 @@ Show the next run, e.g. in an admin page:
 use Agroezinger\BackupWebdav\Scheduling\DailyCatchUp;
 
 $next = DailyCatchUp::make('reports-import', '04:30', 'Europe/Berlin')->nextRun(); // in the past = due now
-$nextBackup = \Agroezinger\BackupWebdav\BackupWebdav::backupTask()->nextRun();
+$nextBackup = \Agroezinger\BackupWebdav\BackupWebdav::nextRun(); // null without a schedule
 ```
 
 ## Runs
@@ -146,15 +146,33 @@ Download all parts of one backup and join them:
 cat my-app-2026-12-07-02-00-00.zip.part* > my-app-2026-12-07-02-00-00.zip
 ```
 
-## Filament
+## Filament page
 
-With [shuvroroy/filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup) the
-backup page checks the `create-backup`, `download-backup` and `delete-backup` gates. Define all three at once, e.g.
-in `AppServiceProvider::boot()`:
+Optional, for Filament 5. Shows what a backup is doing right now (database, zip, upload with progress), the history,
+and lets you start backups, retry uploads, download or delete local archives and change the settings. It replaces
+[filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup).
+
+```php
+use Agroezinger\BackupWebdav\Filament\BackupWebdavPlugin;
+
+$panel->plugin(
+    BackupWebdavPlugin::make()
+        ->navigationGroup('System')   // all optional: navigationSort(), navigationIcon(), navigationLabel(), usingPage()
+);
+```
+
+The page is hidden until you define who may use it, e.g. in `AppServiceProvider::boot()`:
 
 ```php
 \Agroezinger\BackupWebdav\BackupWebdav::authorizeUsing(fn ($user) => $user->is_admin);
 ```
+
+This defines the `create-backup`, `download-backup` and `delete-backup` gates; define them one by one for finer
+control. The settings need both `create-backup` and `delete-backup`. No Tailwind `@source` entry is needed. Texts are
+available in English and German (`php artisan vendor:publish --tag=backup-webdav-translations`).
+
+Buttons only request a backup; `backup-webdav:process` starts it within a minute. If nothing happens for three
+minutes, the page points out that the cron is probably not running.
 
 ## Configuration reference
 

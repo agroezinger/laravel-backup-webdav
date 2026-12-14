@@ -101,8 +101,8 @@ final class RunRecorder
                 return;
             }
 
+            $run->enter(RunStatus::UploadPending);
             $run->update([
-                'status' => RunStatus::UploadPending,
                 'disk' => $event->diskName,
                 'path' => $backup->path(),
                 'size_bytes' => (int) $backup->sizeInBytes(),

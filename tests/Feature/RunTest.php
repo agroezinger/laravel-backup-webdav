@@ -60,7 +60,7 @@ it('creates and uploads a requested backup, verified and restorable', function (
         ->and($run->triggered_by)->toBe('Alex')
         ->and($run->parts_done)->toBe(4)->and($run->parts_total)->toBe(4)
         ->and($run->uploaded_at)->not->toBeNull()->and($run->local_deleted_at)->not->toBeNull()
-        ->and(array_keys($run->phases))->toBe(['preparing', 'zipping', 'storing', 'uploading', 'completed'])
+        ->and(array_keys($run->phases))->toBe(['preparing', 'zipping', 'storing', 'upload_pending', 'uploading', 'completed'])
         ->and(localArchives())->toBe([])
         ->and(app(ProcessLock::class)->isBusy())->toBeFalse();
 

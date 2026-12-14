@@ -40,6 +40,8 @@ class BackupWebdavServiceProvider extends ServiceProvider
     {
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'backup-webdav');
 
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'backup-webdav');
+
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
 
         $recorder = fn (): RunRecorder => $this->app->make(RunRecorder::class);
