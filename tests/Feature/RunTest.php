@@ -192,6 +192,41 @@ it('continues the upload when its process was killed', function () {
         ->and(mailSubjects())->toBe([]);
 });
 
+it('spreads the work over several processes when the host limits their run time', function () {
+    $this->startWebdav();
+    fillSource();
+    // So short that every process uploads just one part
+    config(['backup-webdav.process.max_minutes' => 0.00001]);
+    BackupWebdav::request(BackupType::Files);
+    BackupWebdav::request(BackupType::Database);
+
+    process();
+    $run = BackupRun::query()->oldest('id')->first();
+    expect($run->status)->toBe(RunStatus::UploadPending)->and($run->parts_done)->toBe(0) // archive only
+        ->and(BackupRun::query()->latest('id')->first()->status)->toBe(RunStatus::Requested);
+
+    foreach ([1, 2, 3] as $parts) {
+        process();
+        expect($run->refresh()->status)->toBe(RunStatus::UploadPending)->and($run->parts_done)->toBe($parts)
+            ->and($run->upload_attempts)->toBe(0)
+            ->and(app(RunProcessor::class)->hasWork())->toBeTrue();
+    }
+
+    process();
+    expect($run->refresh()->status)->toBe(RunStatus::Completed)
+        ->and($this->puts())->toHaveCount(4)->and(mailSubjects())->toBe([]);
+});
+
+it('completes a backup in one process without uploads, even with a time limit', function () {
+    fillSource(1000);
+    config(['backup-webdav.process.max_minutes' => 8, 'backup-webdav.upload_enabled' => false]);
+    BackupWebdav::request(BackupType::Files);
+
+    process();
+
+    expect(BackupRun::sole()->status)->toBe(RunStatus::Completed);
+});
+
 it('records backup:run started directly and uploads right away', function () {
     $this->startWebdav();
     fillSource(1000);

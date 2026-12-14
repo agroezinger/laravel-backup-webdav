@@ -127,6 +127,9 @@ BackupProgress::of($run)->percent;           // exact for uploads, estimated for
   `backup:run` is refused while another backup is running. The lock file must be on a local disk.
 - **Killed process**: the operating system frees the lock, so the next minute notices. An upload continues; an
   unfinished archive is marked as aborted and mailed, but not restarted.
+- **Hosts that kill long processes**: set `BACKUP_WEBDAV_PROCESS_MAX_MINUTES` a bit below their limit. Archive and
+  upload then run in separate processes and the upload is spread over as many as it needs. Creating the archive cannot
+  be split; if it takes too long, exclude files. One part must fit into the limit too, see `BACKUP_WEBDAV_CHUNK_MB`.
 - **Failed upload**: tried again after 1, 5, 15 and 60 minutes, then mailed. `RunUploader::retry($run)` starts over.
 - **Direct `backup:run`** (SSH, your own schedule) is recorded too and uploads right away in the same process.
 - **Stale alert**: a daily mail when the last complete backup is too old. It needs the cron itself, so it cannot tell
@@ -189,6 +192,7 @@ minutes, the page points out that the cron is probably not running.
 | `history_days` | `BACKUP_WEBDAV_HISTORY_DAYS` | `90` |
 | `stale_alert.enabled`, `.hours` | `BACKUP_WEBDAV_STALE_ALERT`, `_STALE_ALERT_HOURS` | `true`, `26` |
 | `process.enabled`, `.background` | `BACKUP_WEBDAV_PROCESS`, `_PROCESS_BACKGROUND` | `true`, `true` |
+| `process.max_minutes` | `BACKUP_WEBDAV_PROCESS_MAX_MINUTES` | `null` (no limit) |
 | `lock_file` | `BACKUP_WEBDAV_LOCK_FILE` | `storage/framework/backup-webdav.lock` |
 | `delete_local_after_upload` | `BACKUP_WEBDAV_DELETE_LOCAL` | `true` |
 | `notify_mail` | `BACKUP_WEBDAV_NOTIFY_MAIL` | `backup.notifications.mail.to` |

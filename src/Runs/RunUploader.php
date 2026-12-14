@@ -17,6 +17,9 @@ use Throwable;
  */
 final class RunUploader
 {
+    /** Timestamp at which the current process should stop, see stopAfter(). */
+    private ?float $stopAt = null;
+
     public function __construct(
         private readonly Settings $settings,
         private readonly LocalArchives $archives,
@@ -29,6 +32,12 @@ final class RunUploader
         return $this->settings->uploadEnabled() && WebdavUploader::fromConfig()->isConfigured();
     }
 
+    /** Leave the remaining parts to the next process when the time is up. */
+    public function stopAfter(?float $minutes): void
+    {
+        $this->stopAt = $minutes === null ? null : microtime(true) + $minutes * 60;
+    }
+
     /** Upload the archive (or just complete the run when uploads are off). Never throws. */
     public function finish(BackupRun $run): void
     {
@@ -39,8 +48,11 @@ final class RunUploader
         }
 
         try {
-            $this->upload($run);
-            $this->complete($run, uploaded: true);
+            if ($this->upload($run)) {
+                $this->complete($run, uploaded: true);
+            } else {
+                $run->update(['status' => RunStatus::UploadPending, 'next_attempt_at' => null]); // not a failed attempt
+            }
         } catch (Throwable $e) {
             $this->attemptFailed($run, $e->getMessage());
         }
@@ -65,7 +77,8 @@ final class RunUploader
         ]);
     }
 
-    private function upload(BackupRun $run): void
+    /** @return bool false = out of time, parts are left */
+    private function upload(BackupRun $run): bool
     {
         if (! $this->archives->exists($run)) {
             throw new RuntimeException("The local archive {$run->path} no longer exists.");
@@ -85,15 +98,24 @@ final class RunUploader
         $directory = $uploader->directory();
         $uploader->ensureDirectory($directory);
 
+        $slowest = null; // seconds; at least one part per process, so there is always progress
         while ($run->parts_done < $run->parts_total) {
+            if ($slowest !== null && $this->stopAt !== null && microtime(true) + $slowest > $this->stopAt) {
+                return false;
+            }
+
+            $start = microtime(true);
             $part = $run->parts_done + 1;
             $uploader->put($directory, WebdavUploader::partName($run->remote_name, $part), $this->readPart($run, $part));
             $run->update(['parts_done' => $part, 'upload_attempts' => 0, 'error' => null]);
+            $slowest = max($slowest ?? 0, microtime(true) - $start);
         }
 
         for ($part = 1; $part <= $run->parts_total; $part++) {
             $this->verifyPart($uploader, $directory, $run, $part);
         }
+
+        return true;
     }
 
     private function verifyPart(WebdavUploader $uploader, string $directory, BackupRun $run, int $part): void

@@ -80,7 +80,7 @@ class Backups extends Page implements HasTable
 
     public function getTitle(): string|Htmlable
     {
-        return __('backup-webdav::filament.title');
+        return static::getNavigationLabel();
     }
 
     protected function getHeaderActions(): array

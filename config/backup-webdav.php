@@ -95,6 +95,10 @@ return [
     'process' => [
         'enabled' => (bool) env('BACKUP_WEBDAV_PROCESS', true),
         'background' => (bool) env('BACKUP_WEBDAV_PROCESS_BACKGROUND', true),
+        // For hosts that kill long processes: set it a bit below their limit. Archive and upload then run in separate
+        // processes, and an upload stops in time and continues in the next one. Creating the archive itself cannot be
+        // split, it must fit into the limit. null = no limit
+        'max_minutes' => env('BACKUP_WEBDAV_PROCESS_MAX_MINUTES'),
     ],
 
     // Must be on a local disk that supports flock(). null = storage/framework/backup-webdav.lock

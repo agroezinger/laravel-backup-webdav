@@ -52,10 +52,19 @@ final class RunProcessor
             BackupRun::query()->where('status', RunStatus::Uploading)->orderBy('id')->get()
                 ->each(fn (BackupRun $run) => $this->uploader->interrupted($run));
 
-            BackupRun::query()->uploadDue()->orderBy('id')->get()->each(fn (BackupRun $run) => $this->uploader->finish($run));
+            $uploads = BackupRun::query()->uploadDue()->orderBy('id')->get();
+            $requests = BackupRun::query()->where('status', RunStatus::Requested)->orderBy('id')->get();
 
-            BackupRun::query()->where('status', RunStatus::Requested)->orderBy('id')->get()
-                ->each(fn (BackupRun $run) => $this->create($run));
+            $limit = $this->limit();
+            $this->uploader->stopAfter($limit);
+            if ($limit !== null) {
+                // One task per process, so that each has the whole time; the next minute takes the next one
+                $uploads = $uploads->take(1);
+                $requests = $uploads->isEmpty() ? $requests->take(1) : $requests->take(0);
+            }
+
+            $uploads->each(fn (BackupRun $run) => $this->uploader->finish($run));
+            $requests->each(fn (BackupRun $run) => $this->create($run));
         } finally {
             $this->lock->release();
         }
@@ -85,9 +94,16 @@ final class RunProcessor
             $this->recorder->stop();
         }
 
-        if ($run->status === RunStatus::UploadPending) {
+        if ($run->status === RunStatus::UploadPending && ($this->limit() === null || ! $this->uploader->isActive())) {
             $this->uploader->finish($run);
         }
+    }
+
+    private function limit(): ?float
+    {
+        $minutes = config('backup-webdav.process.max_minutes');
+
+        return is_numeric($minutes) && $minutes > 0 ? (float) $minutes : null;
     }
 
     private function abort(BackupRun $run): void
