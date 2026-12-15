@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to this package. Versions follow [Semantic Versioning](https://semver.org).
+
+## 2.0.0 – 2026-12-15
+
+### Upgrading from 1.x
+
+1. Run `php artisan migrate`. Uploads now need the tables of this package; without them nothing is uploaded.
+2. Make sure the scheduler runs **every minute** (`schedule:run` by cron, `schedule:work`, or the web cron with
+   `public/cron.php`). `backup-webdav:process` does the work now, also for the daily backup.
+3. If your `config/backup-webdav.php` is published, compare it with the new one. Missing top-level keys use the defaults.
+4. If you referenced `Listeners\UploadBackupToWebdav`, remove that. Use `BackupWebdav::request()` to start a backup.
+
+Existing archives on the WebDAV server stay as they are. The rotation is off until you switch it on.
+
+### Added
+
+- **Rotation on the WebDAV server**: keeps a number of daily, weekly, monthly, quarterly and yearly backups in directories
+  of their own and deletes expired ones. `backup-webdav:rotate --dry-run` shows what would happen.
+- **Filament page** (optional, Filament 5) with live status, history, retry, download and settings. Needs nothing but
+  Filament.
+- **Settings in the database**: connection, schedule, retention and mails can be changed on the page instead of in the
+  `.env`, including a connection test. The password is stored encrypted and only works in the `APP_ENV` it was saved in.
+- `BackupWebdavPlugin::settingsOnly()` adds just the settings page, to keep
+  [filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup) as the backup page.
+- **Runs**: every backup is recorded with status, progress, duration, size and error (`Models\BackupRun`).
+- **Resumable uploads**: after an error or a killed process the upload continues at the first missing part, with new
+  attempts after 1, 5, 15 and 60 minutes.
+- `BACKUP_WEBDAV_PROCESS_MAX_MINUTES` spreads the work over several processes for hosts that kill long ones.
+- `BACKUP_WEBDAV_KEEP_LOCAL` limits the number of local archives, `BACKUP_WEBDAV_UPLOAD=false` switches uploads off.
+- A mail when the last complete backup is too old, on by default (`BACKUP_WEBDAV_STALE_ALERT`).
+
+### Changed
+
+- The local archive is deleted only after the size of every part was checked on the server.
+- Only one backup runs at a time; a second `backup:run` is refused.
+- A failed upload sends a mail after the last attempt, not after the first error.
+- Database-only and files-only archives carry their type in the name on the WebDAV server.
+- WebDAV requests answered with a client error such as "not found" are no longer repeated.
+
+### Removed
+
+- `Listeners\UploadBackupToWebdav`
+
+## 1.0.1
+
+- Added a security policy.
+
+## 1.0.0
+
+- Initial release: chunked WebDAV upload for spatie/laravel-backup and a daily schedule with catch-up for web crons.

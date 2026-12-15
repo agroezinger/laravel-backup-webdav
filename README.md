@@ -292,6 +292,10 @@ and use this package only for schedule, upload, rotation and alerts:
 Local archives are deleted after the upload and the [rotation](#rotation-on-the-webdav-server) takes care of the WebDAV
 server, so `backup:clean` is usually not needed. To keep local copies, set `BACKUP_WEBDAV_DELETE_LOCAL=false` and limit them with `BACKUP_WEBDAV_KEEP_LOCAL`.
 
+## Upgrading
+
+See [CHANGELOG.md](CHANGELOG.md), it lists the steps from 1.x to 2.0.
+
 ## Testing
 
 ```bash
