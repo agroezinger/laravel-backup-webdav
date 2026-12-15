@@ -2,6 +2,19 @@
 
 All notable changes to this package. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.1.0 – 2026-12-15
+
+### Added
+
+- **Filament page**: lists the backups that are really on the WebDAV server, by directory, with date, size and parts.
+
+### Changed
+
+- **Rotation**: every backup gets a directory of its own, named after its date: `daily/2026-12-15/`, `monthly/2026-10-25/`.
+  Archives sorted by 2.0 directly into `daily/`, `weekly/`, … are moved by the next rotation. Directories that become
+  empty are removed, others are left alone.
+- **Rotation**: days, weeks, … are counted in the timezone of the schedule instead of the app timezone.
+
 ## 2.0.0 – 2026-12-15
 
 ### Upgrading from 1.x

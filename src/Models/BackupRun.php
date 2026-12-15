@@ -27,7 +27,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $finished_at
  * @property Carbon|null $uploaded_at
  * @property Carbon|null $local_deleted_at
- * @property string|null $remote_folder tier directory (daily, weekly, …), null = directly in the upload directory
+ * @property string|null $remote_folder directory of the rotation (daily/2026-12-15, …), null = directly in the upload directory
  * @property Carbon|null $remote_deleted_at removed from the WebDAV server by the rotation
  */
 class BackupRun extends Model

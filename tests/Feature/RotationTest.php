@@ -32,13 +32,14 @@ function remote(string $date, string $type = '', string $folder = '', array $par
     }
 }
 
-/** @return list<string> "folder/date" of every file, one entry per archive */
+/** @return list<string> "tier/date" of every file, one entry per archive; fails if a date directory has the wrong name */
 function remoteTree(): array
 {
     $root = test()->workDir.'/dav/backups/app/';
 
     return collect((new Filesystem)->allFiles($root))
         ->map(fn ($file) => preg_replace(['~my-app-~', '~-01-00-00\.zip\.part\d+$~'], '', str_replace($root, '', $file->getPathname())))
+        ->map(fn ($path) => preg_replace('~^(\w+)/(\d{4}-\d\d-\d\d)/((?:\w+-)?)\2$~', '$1/$3$2', $path))
         ->unique()->sort()->values()->all();
 }
 
@@ -96,7 +97,7 @@ it('sorts existing archives into directories and deletes expired ones, parts inc
     ];
     $tree = fn () => array_map(fn ($name) => str_replace('notes.txt', 'my-app-notes.txt', $name), remoteTree());
     expect($tree())->toBe($expected)
-        ->and(glob($this->workDir.'/dav/backups/app/*/*.part02'))->toHaveCount(6)
+        ->and(glob($this->workDir.'/dav/backups/app/*/*/*.part02'))->toHaveCount(6)
         ->and(is_dir($this->workDir.'/dav/backups/app/yearly'))->toBeFalse();
 
     app(RemoteRotation::class)->run(); // nothing left to do
@@ -143,8 +144,39 @@ it('finishes an interrupted move or deletion', function () {
     app(RemoteRotation::class)->run();
 
     expect(remoteTree())->toBe(['daily/2026-12-14', 'daily/2026-12-15'])
-        ->and(file_get_contents($this->workDir.'/dav/backups/app/daily/my-app-2026-12-14-01-00-00.zip.part01'))->toBe('full')
-        ->and(glob($this->workDir.'/dav/backups/app/daily/*'))->toHaveCount(4);
+        ->and(file_get_contents($this->workDir.'/dav/backups/app/daily/2026-12-14/my-app-2026-12-14-01-00-00.zip.part01'))->toBe('full')
+        ->and(glob($this->workDir.'/dav/backups/app/daily/*/*'))->toHaveCount(4);
+});
+
+it('moves archives from the layout of 2.0 and removes only empty directories', function () {
+    $this->startWebdav();
+    $root = $this->workDir.'/dav/backups/app';
+    rotation(['daily' => 1, 'weekly' => 1]);
+    remote('2026-12-15', folder: 'daily');                  // 2.0
+    remote('2026-12-12', folder: 'daily/2026-12-12');       // moves on
+    remote('2026-12-05', folder: 'weekly/2026-12-05');      // expires
+    remote('2026-12-04', folder: 'weekly/2026-12-04');      // expires, but there is something else in it
+    file_put_contents($root.'/weekly/2026-12-04/notes.txt', 'x');
+    mkdir($root.'/weekly/2026-12-03/keep', recursive: true);
+    mkdir($root.'/weekly/mine');
+
+    app(RemoteRotation::class)->run();
+
+    $directories = collect(glob($root.'/*/*', GLOB_ONLYDIR))->map(fn ($dir) => str_replace($root.'/', '', $dir))->all();
+    expect($directories)->toBe(['daily/2026-12-15', 'weekly/2026-12-03', 'weekly/2026-12-04', 'weekly/2026-12-12', 'weekly/mine'])
+        ->and(remoteTree())->toBe(['daily/2026-12-15', 'weekly/2026-12-04/notes.txt', 'weekly/2026-12-12']);
+});
+
+it('names the directories after the local date', function () {
+    $this->startWebdav();
+    rotation(['daily' => 1]);
+    config(['app.timezone' => 'UTC', 'backup-webdav.schedule.timezone' => 'Europe/Berlin']);
+    mkdir($this->workDir.'/dav/backups/app', recursive: true);
+    file_put_contents($this->workDir.'/dav/backups/app/my-app-2026-07-14-23-30-00.zip.part01', 'x'); // 01:30 in Berlin
+
+    app(RemoteRotation::class)->run();
+
+    expect($this->workDir.'/dav/backups/app/daily/2026-07-15/my-app-2026-07-14-23-30-00.zip.part01')->toBeFile();
 });
 
 it('rotates after every upload and records where the archive is', function () {
@@ -160,7 +192,7 @@ it('rotates after every upload and records where the archive is', function () {
 
     expect(remoteTree())->toBe(['daily/files-2026-12-14', 'daily/files-2026-12-15'])
         ->and(BackupRun::orderBy('id')->get()->map->hasRemoteArchive()->all())->toBe([false, true, true])
-        ->and(BackupRun::latest('id')->first()->remote_folder)->toBe('daily');
+        ->and(BackupRun::latest('id')->first()->remote_folder)->toBe('daily/2026-12-15');
 });
 
 it('knows the type of a backup that was started directly', function (array $options, BackupType $type, string $prefix) {
@@ -175,7 +207,7 @@ it('knows the type of a backup that was started directly', function (array $opti
     expect(BackupRun::sole()->type)->toBe($type);
     if (BackupRun::sole()->remote_name !== null) {
         expect(BackupRun::sole()->remote_name)->toStartWith($prefix)
-            ->and(BackupRun::sole()->remote_folder)->toBe('daily'); // recognised by the rotation
+            ->and(BackupRun::sole()->remote_folder)->toBe('daily/2026-12-15'); // recognised by the rotation
     }
 })->with([
     'console' => [['--only-files' => true], BackupType::Files, 'my-app-files-2'],
@@ -189,7 +221,7 @@ it('deletes nothing when something goes wrong, mails and does not fail the backu
     $this->startWebdav();
     rotation(['daily' => 1]);
     remote('2020-01-01');
-    remote('2020-01-02', folder: 'daily');
+    remote('2020-01-02', folder: 'daily/2020-01-02');
     touch($this->workDir.'/dav/fail-'.$method);
     file_put_contents($this->workDir.'/source/data.bin', random_bytes(1000));
 

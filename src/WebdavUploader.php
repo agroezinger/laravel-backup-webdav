@@ -127,6 +127,16 @@ final class WebdavUploader
      */
     public function files(string $directory): ?array
     {
+        return $this->entries($directory)['files'] ?? null;
+    }
+
+    /**
+     * Content of a directory, one level deep.
+     *
+     * @return array{files: array<string, int|null>, directories: list<string>}|null null = the directory does not exist
+     */
+    public function entries(string $directory): ?array
+    {
         $response = $this->client()->withHeaders(['Depth' => '1'])
             ->withBody('<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>', 'application/xml')
             ->send('PROPFIND', $this->url($directory.'/'));
@@ -139,18 +149,39 @@ final class WebdavUploader
             throw new RuntimeException("WebDAV: could not list directory /{$directory} (HTTP {$response->status()})");
         }
 
-        $files = [];
+        $files = $directories = [];
         /** @var DOMElement $entry */
         foreach ($xml->getElementsByTagNameNS('DAV:', 'response') as $entry) {
             $href = trim((string) $entry->getElementsByTagNameNS('DAV:', 'href')->item(0)?->textContent);
-            if ($href === '' || str_ends_with($href, '/') || $entry->getElementsByTagNameNS('DAV:', 'collection')->length > 0) {
+            if ($href === '') {
+                continue;
+            }
+            $path = '/'.rtrim($href, '/');
+            $name = rawurldecode(substr((string) strrchr($path, '/'), 1));
+            if (str_ends_with($href, '/') || $entry->getElementsByTagNameNS('DAV:', 'collection')->length > 0) {
+                // The directory itself is listed too
+                if (! str_ends_with(rawurldecode($path), '/'.trim($directory, '/'))) {
+                    $directories[] = $name;
+                }
+
                 continue;
             }
             $bytes = trim((string) $entry->getElementsByTagNameNS('DAV:', 'getcontentlength')->item(0)?->textContent);
-            $files[rawurldecode(substr((string) strrchr('/'.$href, '/'), 1))] = ctype_digit($bytes) ? (int) $bytes : null;
+            $files[$name] = ctype_digit($bytes) ? (int) $bytes : null;
         }
 
-        return $files;
+        return ['files' => $files, 'directories' => $directories];
+    }
+
+    /** Servers delete a directory with everything in it, so look first. */
+    public function deleteDirectoryIfEmpty(string $parent, string $name): bool
+    {
+        if ($this->entries($parent.'/'.$name) !== ['files' => [], 'directories' => []]) {
+            return false;
+        }
+        $this->delete($parent, $name);
+
+        return true;
     }
 
     /** Move a file to another directory, replacing a file of the same name there. */

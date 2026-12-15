@@ -48,7 +48,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | After every upload the archives are sorted into daily/, weekly/, monthly/,
-    | quarterly/ and yearly/ below webdav.directory, and expired ones are deleted.
+    | quarterly/ and yearly/ below webdav.directory, each in a directory named
+    | after its date (daily/2026-12-15/), and expired ones are deleted.
     | The tiers follow one another: 7 daily + 4 weekly = the last 7 days, then one
     | backup for each of the 4 weeks before. 0 = tier not used. Full, database and
     | files backups are counted separately. The WebDAV user needs permission to

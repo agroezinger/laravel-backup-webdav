@@ -72,5 +72,9 @@
         @endforeach
 
         {{ $this->table }}
+
+        @if ($remoteConfigured)
+            @include('backup-webdav::filament.remote')
+        @endif
     @endif
 </x-filament-panels::page>

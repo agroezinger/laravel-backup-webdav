@@ -318,3 +318,29 @@ it('needs nothing but Filament for the page, no Flux', function () {
         expect(preg_match('~<flux:|\bFlux\\\\|@flux~', $file->getContents()))->toBe(0, $file->getPathname());
     }
 });
+
+it('lists what is on the WebDAV server, by directory', function () {
+    $this->startWebdav();
+    $root = $this->workDir.'/dav/backups/app';
+    foreach (['my-app-2026-12-15', 'daily/2026-12-14/my-app-2026-12-14', 'monthly/2026-10-25/my-app-database-2026-10-25'] as $path) {
+        (new Filesystem)->ensureDirectoryExists(dirname("{$root}/{$path}"));
+        file_put_contents("{$root}/{$path}-01-00-00.zip.part01", str_repeat('x', 2048));
+        file_put_contents("{$root}/{$path}-01-00-00.zip.part02", str_repeat('x', 1024));
+    }
+    unlink($root.'/daily/2026-12-14/my-app-2026-12-14-01-00-00.zip.part01');
+    file_put_contents($root.'/private.txt', 'x');
+
+    Livewire::test(Backups::class)
+        ->assertSee('On the WebDAV server')->assertSee('Loading')
+        ->call('loadRemote')
+        ->assertSeeHtmlInOrder(['Not sorted', '3 KB · 2 parts', 'Daily', 'daily/2026-12-14/', 'incomplete', 'Monthly', 'monthly/2026-10-25/', 'Database only'])
+        ->assertDontSee('private.txt');
+
+    touch($this->workDir.'/dav/fail-PROPFIND');
+    Livewire::test(Backups::class)->call('loadRemote')->assertOk()->assertSee('could not be read');
+});
+
+it('hides the list without a WebDAV server', function () {
+    config(['backup-webdav.webdav.url' => null]);
+    Livewire::test(Backups::class)->call('loadRemote')->assertDontSee('On the WebDAV server');
+});

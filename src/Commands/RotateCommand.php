@@ -48,7 +48,7 @@ class RotateCommand extends Command
         $this->table(['Archive', 'From', 'To', 'Action'], array_map(fn (RotationStep $step) => [
             $step->archive->name,
             implode(', ', array_map(fn (string $folder) => "/{$folder}", $step->archive->directories())),
-            $step->tier ? "/{$step->tier->value}" : '–',
+            $step->tier ? "/{$step->folder()}" : '–',
             $step->action(),
         ], $steps));
 

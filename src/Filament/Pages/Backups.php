@@ -6,6 +6,7 @@ use Agroezinger\BackupWebdav\BackupWebdav;
 use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Filament\Concerns\ConfiguresNavigation;
+use Agroezinger\BackupWebdav\Filament\Concerns\ListsRemoteArchives;
 use Agroezinger\BackupWebdav\Filament\Concerns\ManagesSettings;
 use Agroezinger\BackupWebdav\Filament\RunPresenter;
 use Agroezinger\BackupWebdav\Models\BackupRun;
@@ -15,6 +16,7 @@ use Agroezinger\BackupWebdav\Runs\ProcessLock;
 use Agroezinger\BackupWebdav\Runs\RunUploader;
 use Agroezinger\BackupWebdav\Runs\Settings;
 use Agroezinger\BackupWebdav\Runs\StaleAlert;
+use Agroezinger\BackupWebdav\WebdavUploader;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -36,6 +38,7 @@ class Backups extends Page implements HasTable
 {
     use ConfiguresNavigation;
     use InteractsWithTable;
+    use ListsRemoteArchives;
     use ManagesSettings;
 
     protected string $view = 'backup-webdav::filament.backups';
@@ -244,6 +247,7 @@ class Backups extends Page implements HasTable
             'staleHours' => app(Settings::class)->staleAlertHours(),
             'last' => RunPresenter::time($stale->lastComplete()),
             'next' => ($next = BackupWebdav::nextRun()) ? RunPresenter::time($next) : null,
+            'remoteConfigured' => WebdavUploader::fromConfig()->isConfigured(),
             'uploadState' => match (true) {
                 $uploads => 'on',
                 app(Settings::class)->uploadEnabled() => 'not_configured',

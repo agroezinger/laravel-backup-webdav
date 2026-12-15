@@ -2,6 +2,7 @@
 
 namespace Agroezinger\BackupWebdav\Rotation;
 
+use Agroezinger\BackupWebdav\BackupWebdav;
 use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Models\BackupRun;
 use Carbon\CarbonImmutable;
@@ -34,6 +35,9 @@ final class RemoteArchive
         if (! $date || $date->format('Y-m-d-H-i-s') !== $match[4]) {
             return null;
         }
+
+        // File names are in the app timezone. Use the one of the schedule: 01:30 in Berlin is still the day before in UTC
+        $date = $date->setTimezone(BackupWebdav::backupTask()->timezone());
 
         $type = BackupType::tryFrom($match[2] ?: $match[3]) ?? BackupType::Full;
 
@@ -72,6 +76,14 @@ final class RemoteArchive
         }
 
         return $this->isSorted() || $this->endsWithSmallerPart();
+    }
+
+    /** Null = the server does not report sizes. */
+    public function bytes(): ?int
+    {
+        $sizes = array_map(fn (array $copies) => max($copies), $this->parts);
+
+        return in_array(null, $sizes, true) ? null : array_sum($sizes);
     }
 
     /** @return list<string> directories that hold parts of it */

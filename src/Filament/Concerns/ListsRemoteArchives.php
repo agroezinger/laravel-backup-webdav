@@ -1,0 +1,73 @@
+<?php
+
+namespace Agroezinger\BackupWebdav\Filament\Concerns;
+
+use Agroezinger\BackupWebdav\Filament\RunPresenter;
+use Agroezinger\BackupWebdav\Rotation\RemoteRotation;
+use Agroezinger\BackupWebdav\Runs\Settings;
+use Agroezinger\BackupWebdav\WebdavUploader;
+use Livewire\Attributes\Locked;
+use Throwable;
+
+/** What is really on the WebDAV server, by tier directory. Loaded after the page, so a slow server does not hold it up. */
+trait ListsRemoteArchives
+{
+    /** @var list<array{folder: string, label: string, size: string|null, archives: list<array{folder: string, time: string, type: string, size: string|null, parts: int, complete: bool}>}>|null null = not loaded */
+    #[Locked]
+    public ?array $remote = null;
+
+    #[Locked]
+    public ?string $remoteError = null;
+
+    public function loadRemote(RemoteRotation $rotation, Settings $settings): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $webdav = new WebdavUploader([...$settings->webdav(), 'timeout' => 15, 'retries' => 1]);
+        if (! $webdav->isConfigured()) {
+            return;
+        }
+
+        $this->remote = [];
+        $this->remoteError = null;
+
+        try {
+            $archives = $rotation->archives($webdav);
+        } catch (Throwable $e) {
+            $this->remoteError = $e->getMessage();
+
+            return;
+        }
+
+        $groups = [];
+        foreach ($archives as ['archive' => $archive, 'complete' => $complete]) {
+            $folder = (string) $archive->directories()[0];
+            $bytes = $archive->bytes();
+            $groups[explode('/', $folder)[0]][] = [
+                'bytes' => $bytes,
+                'row' => [
+                    'folder' => $folder === '' ? $archive->name : $folder.'/',
+                    'time' => RunPresenter::time($archive->date),
+                    'type' => __("backup-webdav::filament.type.{$archive->type->value}"),
+                    'size' => $bytes === null ? null : RunPresenter::size($bytes),
+                    'parts' => count($archive->parts),
+                    'complete' => $complete,
+                ],
+            ];
+        }
+
+        // From the upload directory to the oldest tier
+        foreach (['', ...array_keys($settings->rotationKeep())] as $tier) {
+            if (! isset($groups[$tier])) {
+                continue;
+            }
+            $sizes = array_column($groups[$tier], 'bytes');
+            $this->remote[] = [
+                'folder' => '/'.trim($webdav->directory().'/'.$tier, '/'),
+                'label' => __('backup-webdav::filament.'.($tier === '' ? 'remote.unsorted' : "rotation.{$tier}")),
+                'size' => in_array(null, $sizes, true) ? null : RunPresenter::size(array_sum($sizes)),
+                'archives' => array_column($groups[$tier], 'row'),
+            ];
+        }
+    }
+}

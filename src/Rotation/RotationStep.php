@@ -20,8 +20,14 @@ final readonly class RotationStep
         return match (true) {
             $this->skipped => 'skip',
             $this->tier === null => 'delete',
-            $this->archive->directories() === [$this->tier->value] => 'keep',
+            $this->archive->directories() === [$this->folder()] => 'keep',
             default => 'move',
         };
+    }
+
+    /** Where the archive belongs, e.g. "daily/2026-12-15"; null = nowhere. */
+    public function folder(): ?string
+    {
+        return $this->tier === null ? null : $this->tier->value.'/'.$this->archive->date->format('Y-m-d');
     }
 }

@@ -133,7 +133,22 @@ php artisan backup-webdav:rotate --dry-run
 ```
 
 After every verified upload the archives are sorted into `daily/`, `weekly/`, `monthly/`, `quarterly/` and `yearly/`
-below `BACKUP_WEBDAV_DIRECTORY`. The directories are created when needed.
+below `BACKUP_WEBDAV_DIRECTORY`, each in a directory named after the date of the backup:
+
+```text
+daily/
+    2026-12-15/
+        my-app-2026-12-15-02-00-00.zip.part01
+        my-app-2026-12-15-02-00-00.zip.part02
+    2026-12-14/
+weekly/
+    2026-12-06/
+monthly/
+    2026-10-25/
+```
+
+The date is in the timezone of the schedule, while the file name uses the one of the app. Directories are created when
+needed and removed when they are empty.
 
 - **The tiers follow one another**: with the values above, the last 7 days are in `daily/`, then one backup for each of
   the 4 weeks before that in `weekly/`, then one for each of the 6 months before those, and so on. Several backups on
@@ -201,12 +216,12 @@ Download all parts of one backup and join them:
 cat my-app-2026-12-07-02-00-00.zip.part* > my-app-2026-12-07-02-00-00.zip
 ```
 
-With the rotation, look in `daily/`, `weekly/`, …; the backup page shows the directory in the details.
+With the rotation, look in `daily/<date>/`, `weekly/<date>/`, …; the backup page shows the directory in the details.
 
 ## Filament page
 
-Optional, for Filament 5. Shows what a backup is doing right now (database, zip, upload with progress), the history,
-and lets you start backups, retry uploads, download or delete local archives and change the settings. It needs nothing
+Optional, for Filament 5. Shows what a backup is doing right now (database, zip, upload with progress), the history and
+the backups that are on the WebDAV server, and lets you start backups, retry uploads, download or delete local archives and change the settings. It needs nothing
 but Filament, and replaces
 [filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup), unless you want to
 [keep that](#keeping-filament-spatie-laravel-backup).
