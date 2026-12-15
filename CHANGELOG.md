@@ -2,6 +2,13 @@
 
 All notable changes to this package. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.1.1 – 2026-12-15
+
+### Fixed
+
+- **Apps with immutable dates** (`Date::use(CarbonImmutable::class)`): the backup page answered with an error 500 as soon
+  as there was a completed backup, and the hourly check for backups that are too old failed. Affects 2.0.0 and 2.1.0.
+
 ## 2.1.0 – 2026-12-15
 
 ### Added

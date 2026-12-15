@@ -5,9 +5,9 @@ namespace Agroezinger\BackupWebdav\Models;
 use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Enums\RunTrigger;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Carbon;
 
 /**
  * One backup from request to verified upload – the source for status, history and for resuming an upload.
@@ -22,13 +22,13 @@ use Illuminate\Support\Carbon;
  * @property int|null $parts_total
  * @property int $parts_done parts are uploaded in order, so this is also the index of the next part
  * @property int $upload_attempts failed attempts since the last uploaded part
- * @property Carbon|null $next_attempt_at
- * @property Carbon|null $started_at
- * @property Carbon|null $finished_at
- * @property Carbon|null $uploaded_at
- * @property Carbon|null $local_deleted_at
+ * @property CarbonInterface|null $next_attempt_at
+ * @property CarbonInterface|null $started_at
+ * @property CarbonInterface|null $finished_at
+ * @property CarbonInterface|null $uploaded_at
+ * @property CarbonInterface|null $local_deleted_at
  * @property string|null $remote_folder directory of the rotation (daily/2026-12-15, …), null = directly in the upload directory
- * @property Carbon|null $remote_deleted_at removed from the WebDAV server by the rotation
+ * @property CarbonInterface|null $remote_deleted_at removed from the WebDAV server by the rotation
  */
 class BackupRun extends Model
 {

@@ -9,10 +9,12 @@ use Agroezinger\BackupWebdav\Models\BackupRun;
 use Agroezinger\BackupWebdav\Runs\ProcessLock;
 use Agroezinger\BackupWebdav\Runs\RunProcessor;
 use Agroezinger\BackupWebdav\Runs\Settings;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
@@ -53,6 +55,18 @@ it('requires one of the gates', function () {
 
     BackupWebdav::authorizeUsing(fn () => false);
     $this->get('/admin/backups')->assertForbidden();
+});
+
+it('works with immutable dates', function () {
+    Date::use(CarbonImmutable::class);
+    storedRun(['uploaded_at' => now(), 'started_at' => now()->subDays(3)]);
+
+    try {
+        $this->get('/admin/backups')->assertOk()->assertSee('Completed');
+        $this->artisan('backup-webdav:check')->assertSuccessful();
+    } finally {
+        Date::useDefault();
+    }
 });
 
 it('answers its navigation getters while another panel is current', function () {

@@ -5,7 +5,7 @@ namespace Agroezinger\BackupWebdav\Runs;
 use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Models\BackupRun;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 
 /** Is the last complete backup too old? Needs a working cron itself: it cannot report that the cron is down. */
@@ -18,7 +18,7 @@ final class StaleAlert
     ) {}
 
     /** Content date of the last complete backup: a full one, or a database and a files backup. */
-    public function lastComplete(): ?Carbon
+    public function lastComplete(): ?CarbonInterface
     {
         $full = $this->last(BackupType::Full);
         $database = $this->last(BackupType::Database);
@@ -52,7 +52,7 @@ final class StaleAlert
         }
     }
 
-    private function last(BackupType $type): ?Carbon
+    private function last(BackupType $type): ?CarbonInterface
     {
         return BackupRun::query()->where('type', $type)->where('status', RunStatus::Completed)
             ->when($this->uploader->isActive(), fn ($q) => $q->whereNotNull('uploaded_at'))
