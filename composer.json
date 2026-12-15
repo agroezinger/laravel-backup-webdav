@@ -1,6 +1,6 @@
 {
     "name": "agroezinger/laravel-backup-webdav",
-    "description": "Upload spatie/laravel-backup archives to any WebDAV server in chunks, and run daily backups reliably on shared hosting (URL cron with catch-up) or with a regular scheduler.",
+    "description": "Upload spatie/laravel-backup archives to any WebDAV server in chunks, rotate them there (daily, weekly, monthly, …) and run daily backups reliably, also on shared hosting. With an optional Filament page.",
     "keywords": [
         "agroezinger",
         "laravel",
@@ -8,6 +8,8 @@
         "spatie",
         "webdav",
         "nextcloud",
+        "rotation",
+        "filament",
         "shared-hosting",
         "cron"
     ],

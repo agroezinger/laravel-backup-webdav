@@ -4,6 +4,11 @@ Off-site copies of your [spatie/laravel-backup](https://github.com/spatie/larave
 server (Nextcloud, ownCloud, a NAS, a home server), plus a daily backup schedule that also works reliably on shared
 hosting with a web cron.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/backups-dark.png">
+  <img src="art/backups-light.png" alt="Backup page with a running upload, its progress and the history">
+</picture>
+
 - **Chunked upload**: archives are uploaded in parts (`name.zip.part01`, `.part02`, …) so no single request hits
   upload size or time limits. Plain HTTP (`PUT` / `MKCOL`), no WebDAV library needed.
 - **Resumable**: every uploaded part is recorded. After an error or a killed process the upload continues at the first
@@ -15,7 +20,8 @@ hosting with a web cron.
 - **Two schedule modes**: a plain `dailyAt()` for servers with a real cron or `schedule:work`, or a *catch-up* mode
   for shared hosting where a web cron calls `public/cron.php`. A missed call at exactly 02:00 no longer skips the
   whole day.
-- **Filament page** (optional): live status, history and settings, see [Filament page](#filament-page).
+- **Filament page** (optional): live status, history and all settings including the connection, in English and German,
+  see [Filament page](#filament-page).
 - **Extras for real-world hosting**: `mysqldump` for MariaDB (many hosts lack `mariadb-dump`) and a
   `dailyWithCatchUp()` macro for your own daily commands.
 
@@ -200,8 +206,10 @@ With the rotation, look in `daily/`, `weekly/`, …; the backup page shows the d
 ## Filament page
 
 Optional, for Filament 5. Shows what a backup is doing right now (database, zip, upload with progress), the history,
-and lets you start backups, retry uploads, download or delete local archives and change the settings. It replaces
-[filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup).
+and lets you start backups, retry uploads, download or delete local archives and change the settings. It needs nothing
+but Filament, and replaces
+[filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup), unless you want to
+[keep that](#keeping-filament-spatie-laravel-backup).
 
 ```php
 use Agroezinger\BackupWebdav\Filament\BackupWebdavPlugin;
@@ -224,6 +232,29 @@ available in English and German (`php artisan vendor:publish --tag=backup-webdav
 
 Buttons only request a backup; `backup-webdav:process` starts it within a minute. If nothing happens for three
 minutes, the page points out that the cron is probably not running.
+
+### Settings
+
+Connection, schedule, retention and mails can be changed on the page (gear icon), so nothing has to be added to the
+`.env`. **Test connection** creates, uploads, lists, moves and deletes a tiny file with the values in the form and thus
+checks every permission that the upload and the rotation need.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/settings-dark.png">
+  <img src="art/settings-light.png" alt="Settings with the cards WebDAV server, mails, retention and schedule">
+</picture>
+
+### Keeping filament-spatie-laravel-backup
+
+You can stay with [shuvroroy/filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup)
+and use this package only for schedule, upload, rotation and alerts:
+
+- Do not register `BackupWebdavPlugin`; both plugins use the address `/backups`. Configure this package in the `.env`.
+- `BackupWebdav::authorizeUsing()` defines the gates that plugin asks for as well.
+- It lists local archives only. To see any, set `BACKUP_WEBDAV_DELETE_LOCAL=false` and limit them with
+  `BACKUP_WEBDAV_KEEP_LOCAL`.
+- Its buttons run the backup in a queue job, and the upload follows in the same job. Give both enough time with
+  `->timeout()` on that plugin and a higher `retry_after` of the queue connection. Scheduled backups do not use the queue.
 
 ## Configuration reference
 
