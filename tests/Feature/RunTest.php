@@ -11,6 +11,7 @@ use Agroezinger\BackupWebdav\Runs\RunProcessor;
 use Agroezinger\BackupWebdav\Runs\RunUploader;
 use Agroezinger\BackupWebdav\Runs\Settings;
 use Agroezinger\BackupWebdav\Runs\StaleAlert;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -359,4 +360,24 @@ it('measures the progress from outside', function () {
     $run->update(['status' => RunStatus::Uploading, 'size_bytes' => 650, 'chunk_bytes' => 100, 'parts_total' => 7, 'parts_done' => 4]);
     $progress = BackupProgress::of($run);
     expect($progress->bytes)->toBe(400)->and($progress->percent)->toBe(57)->and($progress->estimated)->toBeFalse();
+});
+
+it('does not use a stored password in another environment', function () {
+    $settings = app(Settings::class);
+    $settings->set('webdav_password', 'secret');
+    expect($settings->webdav()['password'])->toBe('secret')->and(app(RunUploader::class)->isActive())->toBeTrue();
+
+    config(['app.env' => 'local']); // e.g. the production database on a developer's machine
+    expect($settings->passwordIsUnusable())->toBeTrue()->and(app(RunUploader::class)->isActive())->toBeFalse();
+});
+
+it('takes schedule, time limit and recipient from the stored settings', function () {
+    $settings = app(Settings::class);
+    $settings->save(['schedule_enabled' => true, 'schedule_at' => '04:30', 'process_max_minutes' => 5, 'notify_mail' => 'new@example.test']);
+
+    $event = collect(app(Schedule::class)->events())->first(fn ($event) => str_contains((string) $event->command, 'backup-webdav:request'));
+    expect($event->expression)->toBe('30 4 * * *')
+        ->and(BackupWebdav::nextRun()->format('H:i'))->toBe('04:30')
+        ->and($settings->processMaxMinutes())->toBe(5.0)
+        ->and($settings->notifyMail())->toBe('new@example.test');
 });

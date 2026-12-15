@@ -6,10 +6,12 @@ use Agroezinger\BackupWebdav\Commands\CheckCommand;
 use Agroezinger\BackupWebdav\Commands\InstallCronCommand;
 use Agroezinger\BackupWebdav\Commands\ProcessCommand;
 use Agroezinger\BackupWebdav\Commands\RequestCommand;
+use Agroezinger\BackupWebdav\Commands\RotateCommand;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Runs\ProcessLock;
 use Agroezinger\BackupWebdav\Runs\RunProcessor;
 use Agroezinger\BackupWebdav\Runs\RunRecorder;
+use Agroezinger\BackupWebdav\Runs\Settings;
 use Agroezinger\BackupWebdav\Scheduling\DailyCatchUp;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -68,13 +70,13 @@ class BackupWebdavServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->publishes([__DIR__.'/../config/backup-webdav.php' => config_path('backup-webdav.php')], 'backup-webdav-config');
             $this->publishes([__DIR__.'/../resources/lang' => $this->app->langPath('vendor/backup-webdav')], 'backup-webdav-translations');
-            $this->commands([InstallCronCommand::class, ProcessCommand::class, RequestCommand::class, CheckCommand::class]);
+            $this->commands([InstallCronCommand::class, ProcessCommand::class, RequestCommand::class, CheckCommand::class, RotateCommand::class]);
         }
     }
 
     private function scheduleBackup(Schedule $schedule): void
     {
-        if (config('backup-webdav.schedule.enabled')) {
+        if ($this->app->make(Settings::class)->scheduleEnabled()) {
             $event = $schedule->command('backup-webdav:request');
             $task = BackupWebdav::backupTask();
 

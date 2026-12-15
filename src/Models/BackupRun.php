@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $finished_at
  * @property Carbon|null $uploaded_at
  * @property Carbon|null $local_deleted_at
+ * @property string|null $remote_folder tier directory (daily, weekly, …), null = directly in the upload directory
+ * @property Carbon|null $remote_deleted_at removed from the WebDAV server by the rotation
  */
 class BackupRun extends Model
 {
@@ -54,6 +56,7 @@ class BackupRun extends Model
             'finished_at' => 'datetime',
             'uploaded_at' => 'datetime',
             'local_deleted_at' => 'datetime',
+            'remote_deleted_at' => 'datetime',
         ];
     }
 
@@ -90,6 +93,11 @@ class BackupRun extends Model
             'finished_at' => now(),
             'next_attempt_at' => null,
         ]);
+    }
+
+    public function hasRemoteArchive(): bool
+    {
+        return $this->uploaded_at !== null && $this->remote_deleted_at === null;
     }
 
     public function hasLocalArchive(): bool

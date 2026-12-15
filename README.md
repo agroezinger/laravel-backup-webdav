@@ -9,6 +9,8 @@ hosting with a web cron.
 - **Resumable**: every uploaded part is recorded. After an error or a killed process the upload continues at the first
   missing part, and the local archive is deleted (optional) only after the parts were checked on the server.
 - **Recorded**: every backup has a run with status, progress, duration, size and error, see [Runs](#runs).
+- **Rotation** (optional): keeps as many daily, weekly, monthly, quarterly and yearly backups on the WebDAV server as you
+  want and deletes the rest, see [Rotation](#rotation-on-the-webdav-server).
 - **No queue**: backups are run by the scheduler, so no queue worker timeout can kill them.
 - **Two schedule modes**: a plain `dailyAt()` for servers with a real cron or `schedule:work`, or a *catch-up* mode
   for shared hosting where a web cron calls `public/cron.php`. A missed call at exactly 02:00 no longer skips the
@@ -42,7 +44,7 @@ e.g. in `config/filesystems.php`:
 
 and in `config/backup.php`: `'destination' => ['disks' => ['backups']]`.
 
-Then add the WebDAV target to your `.env`:
+Then enter the WebDAV target on the [Filament page](#filament-page), or add it to your `.env`:
 
 ```dotenv
 BACKUP_WEBDAV_URL=https://cloud.example.com/remote.php/dav/files/backup-user
@@ -51,7 +53,7 @@ BACKUP_WEBDAV_PASSWORD=app-password
 BACKUP_WEBDAV_DIRECTORY=/backups/my-app
 ```
 
-Without `BACKUP_WEBDAV_URL` nothing is uploaded and archives stay local.
+Without an address nothing is uploaded and archives stay local.
 
 ## Scheduling
 
@@ -105,6 +107,44 @@ $next = DailyCatchUp::make('reports-import', '04:30', 'Europe/Berlin')->nextRun(
 $nextBackup = \Agroezinger\BackupWebdav\BackupWebdav::nextRun(); // null without a schedule
 ```
 
+## Rotation on the WebDAV server
+
+Off by default, then nothing is ever deleted on the WebDAV server. Switch it on in the `.env` or on the Filament page:
+
+```dotenv
+BACKUP_WEBDAV_ROTATION=true
+BACKUP_WEBDAV_KEEP_DAILY=7
+BACKUP_WEBDAV_KEEP_WEEKLY=4
+BACKUP_WEBDAV_KEEP_MONTHLY=6
+BACKUP_WEBDAV_KEEP_QUARTERLY=4
+BACKUP_WEBDAV_KEEP_YEARLY=2      # 0 = tier not used
+```
+
+Check first what would happen, this also works while the rotation is still off:
+
+```bash
+php artisan backup-webdav:rotate --dry-run
+```
+
+After every verified upload the archives are sorted into `daily/`, `weekly/`, `monthly/`, `quarterly/` and `yearly/`
+below `BACKUP_WEBDAV_DIRECTORY`. The directories are created when needed.
+
+- **The tiers follow one another**: with the values above, the last 7 days are in `daily/`, then one backup for each of
+  the 4 weeks before that in `weekly/`, then one for each of the 6 months before those, and so on. Several backups on
+  one day count as one, the newest is kept. A month is represented by its last weekly backup, a quarter by its last
+  monthly one.
+- **Stored once**: an archive moves on (`MOVE`) when it gets older, it is never copied.
+- **Outages are harmless**: only days, weeks, … with a backup are counted. Nothing expires while no new backups arrive.
+- **Full, database and files backups** are counted separately.
+- **Existing archives** in the upload directory are sorted in as well. Files that do not carry the name of a backup of
+  this app are never touched. Incomplete archives are left alone, except for the remains of an upload that was given up
+  and can no longer continue.
+- **Failure**: you get a mail, the backup itself is not affected, and the next upload tries again. If any directory cannot
+  be listed, nothing is changed.
+
+The WebDAV user needs permission to list, move and delete. Switch off any other clean-up job for this directory, and give
+each app its own one.
+
 ## Runs
 
 `backup-webdav:process` is scheduled every minute and starts only when there is something to do. It runs requested
@@ -137,9 +177,15 @@ BackupProgress::of($run)->percent;           // exact for uploads, estimated for
 
 ### Changing settings at runtime
 
-`Runs\Settings` stores `upload_enabled`, `delete_local_after_upload`, `keep_local`, `stale_alert_enabled` and
-`stale_alert_hours` in the database, e.g. for an admin page. A stored value wins over the config. Credentials always
-come from the `.env`.
+`Runs\Settings` stores the connection (`webdav_url`, `webdav_username`, `webdav_password`, `webdav_directory`,
+`webdav_chunk_mb`), the schedule (`schedule_enabled`, `schedule_at`, `process_max_minutes`), the rotation
+(`rotation_enabled`, `rotation_daily` … `rotation_yearly`), `notify_mail`, `upload_enabled`, `delete_local_after_upload`,
+`keep_local`, `stale_alert_enabled` and `stale_alert_hours` in the database. A stored value wins over the config and the
+`.env`, so with the Filament page no `BACKUP_WEBDAV_…` entry is needed.
+
+The password is stored encrypted with the `APP_KEY` and only works in the `APP_ENV` it was saved in. A production
+database copied to another machine therefore never touches the production backups. The page never shows it, and asks
+for it again when the address or the user name changes.
 
 ## Restoring
 
@@ -148,6 +194,8 @@ Download all parts of one backup and join them:
 ```bash
 cat my-app-2026-12-07-02-00-00.zip.part* > my-app-2026-12-07-02-00-00.zip
 ```
+
+With the rotation, look in `daily/`, `weekly/`, …; the backup page shows the directory in the details.
 
 ## Filament page
 
@@ -189,6 +237,8 @@ minutes, the page points out that the cron is probably not running.
 | `upload_enabled` | `BACKUP_WEBDAV_UPLOAD` | `true` |
 | `upload_retry_minutes` | – | `[1, 5, 15, 60]` |
 | `keep_local` | `BACKUP_WEBDAV_KEEP_LOCAL` | `null` (all) |
+| `rotation.enabled` | `BACKUP_WEBDAV_ROTATION` | `false` |
+| `rotation.daily`, `.weekly`, `.monthly`, `.quarterly`, `.yearly` | `BACKUP_WEBDAV_KEEP_DAILY`, `_WEEKLY`, `_MONTHLY`, `_QUARTERLY`, `_YEARLY` | `7`, `4`, `6`, `4`, `2` |
 | `history_days` | `BACKUP_WEBDAV_HISTORY_DAYS` | `90` |
 | `stale_alert.enabled`, `.hours` | `BACKUP_WEBDAV_STALE_ALERT`, `_STALE_ALERT_HOURS` | `true`, `26` |
 | `process.enabled`, `.background` | `BACKUP_WEBDAV_PROCESS`, `_PROCESS_BACKGROUND` | `true`, `true` |
@@ -202,8 +252,8 @@ minutes, the page points out that the cron is probably not running.
 | `schedule.timezone` | `BACKUP_WEBDAV_TIMEZONE` | `app.timezone` |
 | `mariadb_use_mysqldump` | `BACKUP_WEBDAV_MARIADB_USE_MYSQLDUMP` | `true` |
 
-Retention is left to the WebDAV side (local archives are deleted after upload), so `backup:clean` is usually not
-needed. To keep local copies, set `BACKUP_WEBDAV_DELETE_LOCAL=false` and limit them with `BACKUP_WEBDAV_KEEP_LOCAL`.
+Local archives are deleted after the upload and the [rotation](#rotation-on-the-webdav-server) takes care of the WebDAV
+server, so `backup:clean` is usually not needed. To keep local copies, set `BACKUP_WEBDAV_DELETE_LOCAL=false` and limit them with `BACKUP_WEBDAV_KEEP_LOCAL`.
 
 ## Testing
 

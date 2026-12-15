@@ -49,6 +49,7 @@ abstract class TestCase extends Orchestra
     protected function defineEnvironment($app): void
     {
         $config = $app['config'];
+        $config->set('app.key', 'base64:'.base64_encode(str_repeat('a', 32)));
         $config->set('cache.default', 'array');
         $config->set('mail.default', 'array');
         // A file, so that forked processes share the database

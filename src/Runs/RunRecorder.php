@@ -106,8 +106,7 @@ final class RunRecorder
                 'disk' => $event->diskName,
                 'path' => $backup->path(),
                 'size_bytes' => (int) $backup->sizeInBytes(),
-                // Flat in the target directory; prefixed with the backup name so parts of several apps stay apart
-                'remote_name' => Str::slug($event->backupName).'-'.basename($backup->path()),
+                'remote_name' => self::remoteName($run->type, $event->backupName, basename($backup->path())),
             ]);
 
             if ($this->uploadsItself) {
@@ -124,6 +123,17 @@ final class RunRecorder
                 $run->finishWith(RunStatus::Failed, $event->exception->getMessage());
             }
         });
+    }
+
+    /**
+     * Prefixed with the backup name so parts of several apps stay apart, and with the type unless the file name has it
+     * (RunProcessor): the rotation must not take a database backup for a full one.
+     */
+    private static function remoteName(BackupType $type, string $backupName, string $fileName): string
+    {
+        $prefix = $type === BackupType::Full || str_contains($fileName, $type->value.'-') ? '' : $type->value.'-';
+
+        return Str::slug($backupName).'-'.$prefix.$fileName;
     }
 
     private function startConsoleRun(BackupType $type): BackupRun

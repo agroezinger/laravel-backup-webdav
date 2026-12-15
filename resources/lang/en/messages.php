@@ -17,6 +17,10 @@ return [
         'subject' => ':app backup: no recent backup',
         'body' => "No complete backup has arrived for more than :hours hours.\n\nLast complete backup: :last",
     ],
+    'rotation_failed' => [
+        'subject' => ':app backup: rotation on the WebDAV server failed',
+        'body' => "The backup was uploaded, but sorting and deleting old backups on the WebDAV server failed. It is tried again after the next upload.\n\n:error",
+    ],
     'never' => 'none yet',
     'already_running' => 'A backup is already running.',
     'process_died' => 'The process ended unexpectedly.',

@@ -134,7 +134,7 @@ final class RunPresenter
         }
 
         $key = match (true) {
-            $run->uploaded_at !== null => $run->hasLocalArchive() ? 'both' : 'remote',
+            $run->hasRemoteArchive() => $run->hasLocalArchive() ? 'both' : 'remote',
             $run->hasLocalArchive() => 'local',
             default => 'deleted',
         };

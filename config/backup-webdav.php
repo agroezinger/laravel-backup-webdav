@@ -11,6 +11,7 @@ return [
     | parts of `chunk_mb` (name.zip.part01, .part02, …) so no single request hits
     | upload size or time limits. Reassemble with: cat name.zip.part* > name.zip
     | Leave the URL empty to disable the upload (archives then stay local).
+    | Values saved on the Filament page win over the ones in this file.
     |
     */
 
@@ -33,13 +34,36 @@ return [
     // starts over with every uploaded part. After the last delay the upload counts as failed and a mail is sent.
     'upload_retry_minutes' => [1, 5, 15, 60],
 
-    // Delete the local archive once it is uploaded (retention is left to the WebDAV side).
+    // Delete the local archive once it is uploaded (see `rotation` for the copies on the WebDAV server).
     // On upload failure the archive is kept locally, see keep_local.
     'delete_local_after_upload' => (bool) env('BACKUP_WEBDAV_DELETE_LOCAL', true),
 
     // How many archives may stay on the server (not uploaded, or delete_local_after_upload is off).
     // Older ones are deleted after the next backup. null = keep all. Only archives listed in the history are touched.
     'keep_local' => env('BACKUP_WEBDAV_KEEP_LOCAL'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Rotation on the WebDAV server
+    |--------------------------------------------------------------------------
+    |
+    | After every upload the archives are sorted into daily/, weekly/, monthly/,
+    | quarterly/ and yearly/ below webdav.directory, and expired ones are deleted.
+    | The tiers follow one another: 7 daily + 4 weekly = the last 7 days, then one
+    | backup for each of the 4 weeks before. 0 = tier not used. Full, database and
+    | files backups are counted separately. The WebDAV user needs permission to
+    | list, move and delete. Off = nothing is ever deleted on the WebDAV server.
+    |
+    */
+
+    'rotation' => [
+        'enabled' => (bool) env('BACKUP_WEBDAV_ROTATION', false),
+        'daily' => (int) env('BACKUP_WEBDAV_KEEP_DAILY', 7),
+        'weekly' => (int) env('BACKUP_WEBDAV_KEEP_WEEKLY', 4),
+        'monthly' => (int) env('BACKUP_WEBDAV_KEEP_MONTHLY', 6),
+        'quarterly' => (int) env('BACKUP_WEBDAV_KEEP_QUARTERLY', 4),
+        'yearly' => (int) env('BACKUP_WEBDAV_KEEP_YEARLY', 2),
+    ],
 
     // Days a finished run stays in the history (kept longer while its archive is still stored locally).
     'history_days' => (int) env('BACKUP_WEBDAV_HISTORY_DAYS', 90),

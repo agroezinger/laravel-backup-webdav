@@ -17,6 +17,10 @@ return [
         'subject' => ':app Sicherung: keine aktuelle Sicherung',
         'body' => "Seit mehr als :hours Stunden ist keine vollständige Sicherung angekommen.\n\nLetzte vollständige Sicherung: :last",
     ],
+    'rotation_failed' => [
+        'subject' => ':app Sicherung: Rotation auf dem WebDAV-Speicher fehlgeschlagen',
+        'body' => "Die Sicherung wurde hochgeladen, aber das Einsortieren und Löschen alter Sicherungen auf dem WebDAV-Speicher ist fehlgeschlagen. Der nächste Versuch folgt nach dem nächsten Upload.\n\n:error",
+    ],
     'never' => 'noch keine',
     'already_running' => 'Es läuft bereits eine Sicherung.',
     'process_died' => 'Der Prozess wurde unerwartet beendet.',

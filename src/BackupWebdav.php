@@ -6,6 +6,7 @@ use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Enums\RunTrigger;
 use Agroezinger\BackupWebdav\Models\BackupRun;
+use Agroezinger\BackupWebdav\Runs\Settings;
 use Agroezinger\BackupWebdav\Scheduling\DailyCatchUp;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -34,7 +35,7 @@ final class BackupWebdav
     {
         return DailyCatchUp::make(
             self::BACKUP_TASK,
-            (string) config('backup-webdav.schedule.at', '02:00'),
+            app(Settings::class)->scheduleAt(),
             config('backup-webdav.schedule.timezone'),
         );
     }
@@ -42,7 +43,7 @@ final class BackupWebdav
     /** Next scheduled backup, in the past when it is due but has not started yet; null without a schedule. */
     public static function nextRun(): ?CarbonImmutable
     {
-        if (! config('backup-webdav.schedule.enabled')) {
+        if (! app(Settings::class)->scheduleEnabled()) {
             return null;
         }
 

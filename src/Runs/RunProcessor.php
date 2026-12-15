@@ -19,6 +19,7 @@ final class RunProcessor
         private readonly RunRecorder $recorder,
         private readonly RunUploader $uploader,
         private readonly Notifier $notifier,
+        private readonly Settings $settings,
     ) {}
 
     /** Cheap check for the scheduler, so a process is only started when needed. */
@@ -101,9 +102,7 @@ final class RunProcessor
 
     private function limit(): ?float
     {
-        $minutes = config('backup-webdav.process.max_minutes');
-
-        return is_numeric($minutes) && $minutes > 0 ? (float) $minutes : null;
+        return $this->settings->processMaxMinutes();
     }
 
     private function abort(BackupRun $run): void

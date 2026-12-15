@@ -13,8 +13,8 @@
             'location' => RunPresenter::location($run),
             'finished' => $run->finished_at ? RunPresenter::time($run->finished_at) : null,
             'file' => $run->hasLocalArchive() ? $run->path : null,
-            'remote' => $run->parts_done > 0
-                ? \Agroezinger\BackupWebdav\WebdavUploader::partName($run->remote_name, 1) . ($run->parts_done > 1
+            'remote' => $run->parts_done > 0 && $run->remote_deleted_at === null
+                ? ($run->remote_folder ? $run->remote_folder . '/' : '') . \Agroezinger\BackupWebdav\WebdavUploader::partName($run->remote_name, 1) . ($run->parts_done > 1
                     ? ' – ' . \Agroezinger\BackupWebdav\WebdavUploader::partName('', $run->parts_done)
                     : '')
                 : null,

@@ -7,10 +7,12 @@ use Throwable;
 
 final class Notifier
 {
+    public function __construct(private readonly Settings $settings) {}
+
     /** @param  array<string, string|int>  $replace */
     public function send(string $message, array $replace = []): void
     {
-        $to = config('backup-webdav.notify_mail') ?: config('backup.notifications.mail.to');
+        $to = $this->settings->notifyMail();
         if (blank($to)) {
             return;
         }

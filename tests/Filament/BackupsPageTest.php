@@ -11,11 +11,14 @@ use Agroezinger\BackupWebdav\Runs\RunProcessor;
 use Agroezinger\BackupWebdav\Runs\Settings;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -219,8 +222,99 @@ it('shows a real backup from the button to the finished upload', function () {
     expect(BackupRun::sole()->phases)->toHaveKeys(['preparing', 'zipping', 'storing', 'upload_pending', 'uploading', 'completed']);
 });
 
-it('has the same texts in both languages', function () {
-    $keys = fn (string $locale) => array_keys(Arr::dot(require __DIR__."/../../resources/lang/{$locale}/filament.php"));
+it('has the same texts in both languages', function (string $file) {
+    $texts = fn (string $locale) => Arr::dot(require __DIR__."/../../resources/lang/{$locale}/{$file}.php");
+    $placeholders = fn (string $text) => Str::matchAll('/:[a-z]+/', $text)->unique()->sort()->values()->all();
 
-    expect($keys('de'))->toBe($keys('en'));
+    expect(array_keys($texts('de')))->toBe(array_keys($texts('en')));
+    foreach ($texts('en') as $key => $text) {
+        expect($placeholders($texts('de')[$key]))->toBe($placeholders($text), $key);
+    }
+})->with(['filament', 'messages']);
+
+it('configures the rotation and refuses to keep nothing', function () {
+    $keep = fn (int|string|null $count) => array_fill_keys(['rotation_daily', 'rotation_weekly', 'rotation_monthly', 'rotation_quarterly', 'rotation_yearly'], $count);
+    $settings = app(Settings::class);
+
+    Livewire::test(Backups::class)->mountAction('settings')
+        ->assertActionDataSet(['rotation_enabled' => false, 'rotation_daily' => 7])
+        ->setActionData(['rotation_enabled' => true])->assertMountedActionModalSee('Quarterly')
+        ->setActionData($keep(0))
+        ->callMountedAction()->assertHasActionErrors(['rotation_daily'])
+        ->setActionData([...$keep(null), 'rotation_monthly' => 12])
+        ->callMountedAction()->assertHasNoActionErrors();
+
+    expect($settings->rotationEnabled())->toBeTrue()
+        ->and($settings->rotationKeep())->toBe(['daily' => 0, 'weekly' => 0, 'monthly' => 12, 'quarterly' => 0, 'yearly' => 0]);
+
+    // Switched off: the numbers are hidden but not lost
+    Livewire::test(Backups::class)->callAction('settings', ['rotation_enabled' => false])->assertHasNoActionErrors();
+    expect($settings->rotationEnabled())->toBeFalse()->and($settings->rotationKeep()['monthly'])->toBe(12);
+});
+
+it('shows the directory of a rotated backup and that an expired one is gone', function () {
+    $run = storedRun(['uploaded_at' => now(), 'local_deleted_at' => now(), 'parts_total' => 1, 'parts_done' => 1, 'remote_folder' => 'weekly']);
+    Livewire::test(Backups::class)->mountAction(row('details', $run))
+        ->assertMountedActionModalSee('weekly/my-app-full.zip.part01');
+
+    $run->update(['remote_deleted_at' => now()]);
+    Livewire::test(Backups::class)->assertSee('Deleted')->mountAction(row('details', $run))
+        ->assertMountedActionModalDontSee('my-app-full.zip.part01');
+});
+
+it('takes the connection from the form, stores the password encrypted and never shows it', function () {
+    $this->startWebdav();
+    $url = config('backup-webdav.webdav.url');
+    config(['backup-webdav.webdav.url' => null, 'backup-webdav.webdav.username' => null, 'backup-webdav.webdav.password' => null]);
+    $form = ['webdav_url' => $url, 'webdav_username' => 'u', 'webdav_directory' => '/new/place'];
+
+    Livewire::test(Backups::class)->mountAction('settings')->setActionData($form)
+        ->callMountedAction()->assertHasActionErrors(['webdav_password' => 'required'])
+        ->setActionData(['webdav_password' => 'p'])
+        ->callMountedAction()->assertHasNoActionErrors();
+
+    $stored = DB::table('backup_webdav_settings')->where('key', 'webdav_password')->value('value');
+    expect(json_decode($stored, true))->toHaveKeys(['env', 'secret'])
+        ->and(json_decode($stored, true)['secret'])->not->toBe('p')
+        ->and(app(Settings::class)->webdav())->toMatchArray(['url' => $url, 'username' => 'u', 'password' => 'p', 'directory' => '/new/place'])
+        ->and(app(Settings::class)->all())->not->toHaveKey('webdav_password');
+
+    // Saving again without the password keeps it
+    Livewire::test(Backups::class)->mountAction('settings')->assertActionDataSet(['webdav_password' => null])
+        ->callMountedAction()->assertHasNoActionErrors();
+    expect(app(Settings::class)->webdav()['password'])->toBe('p');
+
+    file_put_contents($this->workDir.'/source/data.bin', 'x');
+    BackupWebdav::request(BackupType::Files);
+    app(RunProcessor::class)->process();
+    expect(glob($this->workDir.'/dav/new/place/*.part01'))->toHaveCount(1);
+});
+
+it('asks for the password again when address or user change', function (array $change) {
+    Http::fake();
+    Livewire::test(Backups::class)->mountAction('settings')->setActionData($change)
+        ->callAction(TestAction::make('testConnection')->schemaComponent())->assertNotified('Please enter address, user name and password.')
+        ->callMountedAction()->assertHasActionErrors(['webdav_password' => 'required']);
+    Http::assertNothingSent();
+})->with([[['webdav_url' => 'https://evil.example.test']], [['webdav_username' => 'other']]]);
+
+it('tests the connection without leaving anything behind', function () {
+    $this->startWebdav();
+    $test = TestAction::make('testConnection')->schemaComponent();
+
+    $page = Livewire::test(Backups::class)->mountAction('settings')->callAction($test)->assertNotified('The connection works');
+    expect((new Filesystem)->allFiles($this->workDir.'/dav/backups'))->toHaveCount(0)
+        ->and(glob($this->workDir.'/dav/backups/app/*'))->toBe([]);
+
+    touch($this->workDir.'/dav/fail-MOVE');
+    $page->callAction($test)->assertNotified('The connection failed');
+    expect(glob($this->workDir.'/dav/backups/app/*'))->toBe([]);
+
+    $page->setActionData(['webdav_password' => 'wrong'])->callAction($test)->assertNotified('The connection failed');
+});
+
+it('needs nothing but Filament for the page, no Flux', function () {
+    foreach ((new Filesystem)->allFiles([__DIR__.'/../../src', __DIR__.'/../../resources']) as $file) {
+        expect(preg_match('~<flux:|\bFlux\\\\|@flux~', $file->getContents()))->toBe(0, $file->getPathname());
+    }
 });

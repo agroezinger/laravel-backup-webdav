@@ -2,9 +2,14 @@
 
 namespace Agroezinger\BackupWebdav;
 
+use Agroezinger\BackupWebdav\Runs\Settings;
+use DOMDocument;
+use DOMElement;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 /**
  * Uploads a stream to a WebDAV server in parts of N MB (PUT), creating missing directories (MKCOL).
@@ -15,9 +20,10 @@ final class WebdavUploader
     /** @param  array{url: string|null, username: string|null, password: string|null, directory: string|null, chunk_mb: int, timeout: int, retries?: int, retry_delay_ms?: int}  $config */
     public function __construct(private readonly array $config) {}
 
+    /** From config/backup-webdav.php and the stored settings. */
     public static function fromConfig(): self
     {
-        return new self(config('backup-webdav.webdav'));
+        return new self(app(Settings::class)->webdav());
     }
 
     public function isConfigured(): bool
@@ -114,6 +120,86 @@ final class WebdavUploader
         }
     }
 
+    /**
+     * Files directly in a directory (no subdirectories).
+     *
+     * @return array<string, int|null>|null name => bytes (null = not reported), null = the directory does not exist
+     */
+    public function files(string $directory): ?array
+    {
+        $response = $this->client()->withHeaders(['Depth' => '1'])
+            ->withBody('<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>', 'application/xml')
+            ->send('PROPFIND', $this->url($directory.'/'));
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        $xml = new DOMDocument;
+        if ($response->status() !== 207 || ! @$xml->loadXML($response->body(), LIBXML_NONET)) {
+            throw new RuntimeException("WebDAV: could not list directory /{$directory} (HTTP {$response->status()})");
+        }
+
+        $files = [];
+        /** @var DOMElement $entry */
+        foreach ($xml->getElementsByTagNameNS('DAV:', 'response') as $entry) {
+            $href = trim((string) $entry->getElementsByTagNameNS('DAV:', 'href')->item(0)?->textContent);
+            if ($href === '' || str_ends_with($href, '/') || $entry->getElementsByTagNameNS('DAV:', 'collection')->length > 0) {
+                continue;
+            }
+            $bytes = trim((string) $entry->getElementsByTagNameNS('DAV:', 'getcontentlength')->item(0)?->textContent);
+            $files[rawurldecode(substr((string) strrchr('/'.$href, '/'), 1))] = ctype_digit($bytes) ? (int) $bytes : null;
+        }
+
+        return $files;
+    }
+
+    /** Move a file to another directory, replacing a file of the same name there. */
+    public function move(string $from, string $to, string $name): void
+    {
+        // Only the path: behind a proxy the server may not recognise its own public address
+        $destination = (string) parse_url($this->url($to.'/'.$name), PHP_URL_PATH);
+        $response = $this->client()->withHeaders(['Destination' => $destination, 'Overwrite' => 'T'])->send('MOVE', $this->url($from.'/'.$name));
+        // 207 = partly failed
+        if (! in_array($response->status(), [200, 201, 204], true)) {
+            throw new RuntimeException("WebDAV: could not move {$name} to /{$to} (HTTP {$response->status()})");
+        }
+    }
+
+    public function delete(string $directory, string $name): void
+    {
+        $status = $this->client()->delete($this->url($directory.'/'.$name))->status();
+        if (! in_array($status, [200, 202, 204, 404], true)) {
+            throw new RuntimeException("WebDAV: could not delete /{$directory}/{$name} (HTTP {$status})");
+        }
+    }
+
+    /**
+     * Try everything that uploads and the rotation need, with a tiny file. Throws with the reason if something fails.
+     */
+    public function check(): void
+    {
+        $directory = $this->directory();
+        $name = 'connection-test-'.bin2hex(random_bytes(4));
+        $target = trim("{$directory}/{$name}.dir", '/');
+
+        $this->ensureDirectory($target);
+        try {
+            $this->put($directory, $name, 'test');
+            $this->move($directory, $target, $name);
+            if (! array_key_exists($name, $this->files($target) ?? [])) {
+                throw new RuntimeException('WebDAV: the moved test file is not in the new directory');
+            }
+            $this->delete($target, $name);
+        } catch (Throwable $e) {
+            foreach ([[$target, $name], [$directory, $name], [$directory, "{$name}.dir"]] as [$folder, $leftover]) {
+                rescue(fn () => $this->delete($folder, $leftover), report: false);
+            }
+
+            throw $e;
+        }
+        $this->delete($directory, "{$name}.dir");
+    }
+
     /** @param resource $stream */
     private function read($stream, int $bytes): string
     {
@@ -140,6 +226,13 @@ final class WebdavUploader
     {
         return Http::withBasicAuth((string) $this->config['username'], (string) $this->config['password'])
             ->timeout($this->config['timeout'])
-            ->retry(max(1, $this->config['retries'] ?? 3), $this->config['retry_delay_ms'] ?? 5000, throw: false);
+            ->retry(
+                max(1, $this->config['retries'] ?? 3),
+                $this->config['retry_delay_ms'] ?? 5000,
+                // "Not found" or "already exists" is an answer, asking again only costs time
+                fn (Throwable $e) => ! $e instanceof RequestException || ! $e->response->clientError()
+                    || in_array($e->response->status(), [408, 423, 425, 429], true),
+                throw: false,
+            );
     }
 }

@@ -4,6 +4,7 @@ namespace Agroezinger\BackupWebdav\Runs;
 
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Models\BackupRun;
+use Agroezinger\BackupWebdav\Rotation\RemoteRotation;
 use Agroezinger\BackupWebdav\WebdavUploader;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -24,6 +25,7 @@ final class RunUploader
         private readonly Settings $settings,
         private readonly LocalArchives $archives,
         private readonly Notifier $notifier,
+        private readonly RemoteRotation $rotation,
     ) {}
 
     /** Is there anywhere to upload to? */
@@ -187,6 +189,23 @@ final class RunUploader
             $this->archives->prune();
         } catch (Throwable $e) {
             report($e); // the backup itself is fine
+        }
+
+        if ($uploaded) {
+            $this->rotate();
+        }
+    }
+
+    /** Tried again after the next upload. */
+    private function rotate(): void
+    {
+        try {
+            if ($this->rotation->isActive()) {
+                $this->rotation->run();
+            }
+        } catch (Throwable $e) {
+            Log::error('Backup: WebDAV rotation failed', ['error' => $e->getMessage()]);
+            $this->notifier->send('rotation_failed', ['error' => $e->getMessage()]);
         }
     }
 
