@@ -24,7 +24,7 @@ use Illuminate\Support\ServiceProvider;
 use Kirschbaum\PowerJoins\PowerJoinsServiceProvider;
 use Livewire\LivewireServiceProvider;
 
-/** Two panels: the backup page belongs to `admin` only. */
+/** The backup page belongs to `admin` only, `legacy` has just the settings. */
 abstract class FilamentTestCase extends TestCase
 {
     protected function setUp(): void
@@ -77,6 +77,7 @@ final class PanelsProvider extends ServiceProvider
         Filament::registerPanel(fn () => $this->panel('admin')->default()
             ->plugin(BackupWebdavPlugin::make()->navigationGroup('System')->navigationSort(40)));
         Filament::registerPanel(fn () => $this->panel('members'));
+        Filament::registerPanel(fn () => $this->panel('legacy')->plugin(BackupWebdavPlugin::make()->settingsOnly()->navigationGroup('Tools')));
     }
 
     private function panel(string $id): Panel

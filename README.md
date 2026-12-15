@@ -216,7 +216,7 @@ use Agroezinger\BackupWebdav\Filament\BackupWebdavPlugin;
 
 $panel->plugin(
     BackupWebdavPlugin::make()
-        ->navigationGroup('System')   // all optional: navigationSort(), navigationIcon(), navigationLabel(), usingPage()
+        ->navigationGroup('System')   // all optional: navigationSort(), navigationIcon(), navigationLabel(), usingPage(), settingsOnly()
 );
 ```
 
@@ -249,12 +249,18 @@ checks every permission that the upload and the rotation need.
 You can stay with [shuvroroy/filament-spatie-laravel-backup](https://github.com/shuvroroy/filament-spatie-laravel-backup)
 and use this package only for schedule, upload, rotation and alerts:
 
-- Do not register `BackupWebdavPlugin`; both plugins use the address `/backups`. Configure this package in the `.env`.
+- Register `BackupWebdavPlugin::make()->settingsOnly()`. It adds a page with the settings above instead of a second
+  backup page. Or leave the plugin out and configure everything in the `.env`.
 - `BackupWebdav::authorizeUsing()` defines the gates that plugin asks for as well.
 - It lists local archives only. To see any, set `BACKUP_WEBDAV_DELETE_LOCAL=false` and limit them with
   `BACKUP_WEBDAV_KEEP_LOCAL`.
 - Its buttons run the backup in a queue job, and the upload follows in the same job. Give both enough time with
   `->timeout()` on that plugin and a higher `retry_after` of the queue connection. Scheduled backups do not use the queue.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/settings-only-dark.png">
+  <img src="art/settings-only-light.png" alt="Settings page next to the backup page of filament-spatie-laravel-backup">
+</picture>
 
 ## Configuration reference
 

@@ -117,6 +117,8 @@ return [
     ],
     'settings' => [
         'title' => 'Settings',
+        'page_title' => 'Backup settings',
+        'last' => 'Last complete backup: :time',
         'save' => 'Save',
         'saved' => 'Settings saved',
         'group_webdav' => 'WebDAV server',

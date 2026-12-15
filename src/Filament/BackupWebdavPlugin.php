@@ -4,6 +4,7 @@ namespace Agroezinger\BackupWebdav\Filament;
 
 use Agroezinger\BackupWebdav\Filament\Http\DownloadArchiveController;
 use Agroezinger\BackupWebdav\Filament\Pages\Backups;
+use Agroezinger\BackupWebdav\Filament\Pages\BackupSettings;
 use BackedEnum;
 use Closure;
 use Filament\Contracts\Plugin;
@@ -20,6 +21,8 @@ final class BackupWebdavPlugin implements Plugin
     /** @var class-string<Backups> */
     private string $page = Backups::class;
 
+    private bool $settingsOnly = false;
+
     /** @var array<string, mixed> */
     private array $navigation = [];
 
@@ -35,17 +38,35 @@ final class BackupWebdavPlugin implements Plugin
 
     public function register(Panel $panel): void
     {
+        $page = $this->settingsOnly ? BackupSettings::class : $this->page;
+
         // Stored on the page: its static getters are also called while another panel is current, where
         // filament('backup-webdav') would fail
-        $this->page::configureNavigation($this->navigation);
+        $page::configureNavigation($this->navigation);
+        $panel->pages([$page]);
 
-        $panel->pages([$this->page])->authenticatedRoutes(
+        if ($this->settingsOnly) {
+            return;
+        }
+
+        $panel->authenticatedRoutes(
             fn () => Route::get('backup-archives/{run}', DownloadArchiveController::class)
                 ->whereNumber('run')->name('backup-webdav.download'),
         );
     }
 
     public function boot(Panel $panel): void {}
+
+    /**
+     * Only a page with the settings, next to another backup page such as shuvroroy/filament-spatie-laravel-backup.
+     * usingPage() has no effect then.
+     */
+    public function settingsOnly(bool $condition = true): static
+    {
+        $this->settingsOnly = $condition;
+
+        return $this;
+    }
 
     /** @param  class-string<Backups>  $page  your own subclass, outside of the panel's discoverPages() directory */
     public function usingPage(string $page): static

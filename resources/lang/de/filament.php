@@ -117,6 +117,8 @@ return [
     ],
     'settings' => [
         'title' => 'Einstellungen',
+        'page_title' => 'Backup-Einstellungen',
+        'last' => 'Letzte vollständige Sicherung: :time',
         'save' => 'Speichern',
         'saved' => 'Einstellungen gespeichert',
         'group_webdav' => 'WebDAV-Speicher',
