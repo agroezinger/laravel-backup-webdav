@@ -12,7 +12,9 @@ use Agroezinger\BackupWebdav\Runs\RunProcessor;
 use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
+use Spatie\Backup\Events\DumpingDatabase;
 
 /** @param  array<string, int>  $keep */
 function rotation(array $keep, bool $enabled = true): void
@@ -161,13 +163,27 @@ it('rotates after every upload and records where the archive is', function () {
         ->and(BackupRun::latest('id')->first()->remote_folder)->toBe('daily');
 });
 
-it('never takes a database backup from the console for a full one', function () {
+it('knows the type of a backup that was started directly', function (array $options, BackupType $type, string $prefix) {
     $this->startWebdav();
+    rotation(['daily' => 1]);
     file_put_contents($this->workDir.'/source/data.bin', 'x');
-    Artisan::call('backup:run', ['--only-files' => true]);
+    config(['backup.backup.source.databases' => ['sqlite']]);
+    Event::listen(DumpingDatabase::class, fn () => throw new RuntimeException('no sqlite3 here')); // the recorder comes first
 
-    expect(BackupRun::sole()->remote_name)->toStartWith('my-app-files-');
-});
+    Artisan::call('backup:run', $options);
+
+    expect(BackupRun::sole()->type)->toBe($type);
+    if (BackupRun::sole()->remote_name !== null) {
+        expect(BackupRun::sole()->remote_name)->toStartWith($prefix)
+            ->and(BackupRun::sole()->remote_folder)->toBe('daily'); // recognised by the rotation
+    }
+})->with([
+    'console' => [['--only-files' => true], BackupType::Files, 'my-app-files-2'],
+    // as shuvroroy/filament-spatie-laravel-backup does it
+    'shuvroroy, files' => [['--only-db' => false, '--only-files' => true, '--filename' => 'only-files-2026-12-15-02-00-00.zip'], BackupType::Files, 'my-app-files-2026-12-15'],
+    'shuvroroy, database' => [['--only-db' => true, '--only-files' => false, '--filename' => 'only-db-2026-12-15-02-00-00.zip'], BackupType::Database, 'my-app-database-2026-12-15'],
+    'shuvroroy, all' => [['--only-db' => false, '--only-files' => false, '--filename' => null], BackupType::Full, 'my-app-2'],
+]);
 
 it('deletes nothing when something goes wrong, mails and does not fail the backup', function (string $method) {
     $this->startWebdav();

@@ -174,8 +174,12 @@ class Backups extends Page implements HasTable
                 ->autocomplete('off')->maxLength(255)->visible($uploads),
             TextInput::make('webdav_password')->label($text('webdav_password'))
                 ->password()->revealable()->autocomplete('new-password')->maxLength(1000)
-                ->placeholder(fn (Settings $settings) => $settings->hasPassword() ? $text('webdav_password_stored') : null)
-                ->helperText(fn (Settings $settings) => $settings->passwordIsUnusable() ? $text('webdav_password_unusable') : null)
+                ->placeholder(fn (Settings $settings) => $settings->hasPassword() ? '••••••••' : null)
+                ->helperText(fn (Settings $settings) => match (true) {
+                    $settings->passwordIsUnusable() => $text('webdav_password_unusable'),
+                    $settings->hasPassword() => $text('webdav_password_stored'),
+                    default => null,
+                })
                 ->required(fn (Get $get) => $this->needsPassword($get))
                 ->validationMessages(['required' => $text('webdav_password_required')])
                 ->visible($uploads),

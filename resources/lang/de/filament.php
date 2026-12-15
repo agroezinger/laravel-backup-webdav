@@ -127,7 +127,7 @@ return [
         'webdav_url_help' => 'WebDAV-Adresse des Speichers, möglichst mit https://.',
         'webdav_username' => 'Benutzername',
         'webdav_password' => 'Passwort',
-        'webdav_password_stored' => 'gespeichert, leer = unverändert',
+        'webdav_password_stored' => 'Gespeichert. Leer = unverändert.',
         'webdav_password_required' => 'Bitte das Passwort eingeben. Das ist auch nötig, wenn sich Adresse oder Benutzername ändern.',
         'webdav_password_unusable' => 'Das gespeicherte Passwort gilt hier nicht (andere Umgebung oder anderer APP_KEY). Bitte neu eingeben.',
         'webdav_directory' => 'Ordner',

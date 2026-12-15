@@ -57,10 +57,17 @@ final class RunRecorder
         }
 
         $this->guard(fn () => $this->startConsoleRun(match (true) {
-            $event->input->hasParameterOption('--only-db', true) => BackupType::Database,
-            $event->input->hasParameterOption('--only-files', true) => BackupType::Files,
+            $this->hasFlag($event, '--only-db') => BackupType::Database,
+            $this->hasFlag($event, '--only-files') => BackupType::Files,
             default => BackupType::Full,
         }));
+    }
+
+    /** Artisan::call('backup:run', ['--only-db' => false]) has the option, but does not mean it. */
+    private function hasFlag(CommandStarting $event, string $option): bool
+    {
+        return $event->input->hasParameterOption($option, true)
+            && $event->input->getParameterOption($option, null, true) !== false;
     }
 
     public function commandFinished(CommandFinished $event): void
@@ -131,6 +138,8 @@ final class RunRecorder
      */
     private static function remoteName(BackupType $type, string $backupName, string $fileName): string
     {
+        // shuvroroy/filament-spatie-laravel-backup names them only-db-… and only-files-…
+        $fileName = (string) preg_replace('/only-(db|files)-(?=\d{4}-)/', '', $fileName);
         $prefix = $type === BackupType::Full || str_contains($fileName, $type->value.'-') ? '' : $type->value.'-';
 
         return Str::slug($backupName).'-'.$prefix.$fileName;

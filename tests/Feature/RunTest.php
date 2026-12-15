@@ -363,6 +363,7 @@ it('measures the progress from outside', function () {
 });
 
 it('does not use a stored password in another environment', function () {
+    config(['app.env' => 'production']);
     $settings = app(Settings::class);
     $settings->set('webdav_password', 'secret');
     expect($settings->webdav()['password'])->toBe('secret')->and(app(RunUploader::class)->isActive())->toBeTrue();
