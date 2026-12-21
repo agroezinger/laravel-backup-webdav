@@ -3,6 +3,7 @@
 namespace Agroezinger\BackupWebdav\Filament\Concerns;
 
 use Agroezinger\BackupWebdav\Filament\RunPresenter;
+use Agroezinger\BackupWebdav\Models\BackupRun;
 use Agroezinger\BackupWebdav\Rotation\RemoteRotation;
 use Agroezinger\BackupWebdav\Runs\Settings;
 use Agroezinger\BackupWebdav\WebdavUploader;
@@ -12,7 +13,7 @@ use Throwable;
 /** What is really on the WebDAV server, by tier directory. Loaded after the page, so a slow server does not hold it up. */
 trait ListsRemoteArchives
 {
-    /** @var list<array{folder: string, label: string, size: string|null, archives: list<array{folder: string, time: string, type: string, size: string|null, parts: int, complete: bool}>}>|null null = not loaded */
+    /** @var list<array{folder: string, label: string, size: string|null, archives: list<array{folder: string, time: string, type: string, comment: string|null, size: string|null, parts: int, complete: bool}>}>|null null = not loaded */
     #[Locked]
     public ?array $remote = null;
 
@@ -39,6 +40,11 @@ trait ListsRemoteArchives
             return;
         }
 
+        // Only in the history: an archive whose run is gone keeps its comment in README-BACKUP.txt alone
+        $comments = BackupRun::query()->whereNotNull('comment')
+            ->whereIn('remote_name', array_map(fn (array $item) => $item['archive']->name, $archives))
+            ->pluck('comment', 'remote_name');
+
         $groups = [];
         foreach ($archives as ['archive' => $archive, 'complete' => $complete]) {
             $folder = (string) $archive->directories()[0];
@@ -49,6 +55,7 @@ trait ListsRemoteArchives
                     'folder' => $folder === '' ? $archive->name : $folder.'/',
                     'time' => RunPresenter::time($archive->date),
                     'type' => __("backup-webdav::filament.type.{$archive->type->value}"),
+                    'comment' => $comments->get($archive->name),
                     'size' => $bytes === null ? null : RunPresenter::size($bytes),
                     'parts' => count($archive->parts),
                     'complete' => $complete,

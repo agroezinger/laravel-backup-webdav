@@ -42,6 +42,10 @@
                 :heading="__('backup-webdav::filament.type.' . $item['run']->type->value)"
                 :description="$item['headline']"
             >
+                @if ($item['run']->comment)
+                    <p class="bw-muted">{{ $item['run']->comment }}</p>
+                @endif
+
                 @if ($item['cronMissing'])
                     <p class="bw-hint">{{ __('backup-webdav::filament.cron_hint') }}</p>
                 @endif

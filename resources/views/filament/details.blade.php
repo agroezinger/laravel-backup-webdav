@@ -9,6 +9,7 @@
 
     <dl class="bw-list">
         @foreach (array_filter([
+            'comment' => $run->comment,
             'result' => RunPresenter::result($run),
             'location' => RunPresenter::location($run),
             'finished' => $run->finished_at ? RunPresenter::time($run->finished_at) : null,

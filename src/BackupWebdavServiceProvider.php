@@ -50,7 +50,10 @@ class BackupWebdavServiceProvider extends ServiceProvider
         Event::listen(CommandStarting::class, fn (CommandStarting $event) => $recorder()->commandStarting($event));
         Event::listen(CommandFinished::class, fn (CommandFinished $event) => $recorder()->commandFinished($event));
         Event::listen(DumpingDatabase::class, fn () => $recorder()->phase(RunStatus::Dumping));
-        Event::listen(BackupManifestWasCreated::class, fn () => $recorder()->phase(RunStatus::Zipping));
+        Event::listen(BackupManifestWasCreated::class, function (BackupManifestWasCreated $event) use ($recorder) {
+            $recorder()->phase(RunStatus::Zipping);
+            $recorder()->addReadme($event->manifest);
+        });
         Event::listen(BackupZipWasCreated::class, fn () => $recorder()->phase(RunStatus::Storing));
         Event::listen(BackupWasSuccessful::class, fn (BackupWasSuccessful $event) => $recorder()->stored($event));
         Event::listen(BackupHasFailed::class, fn (BackupHasFailed $event) => $recorder()->failed($event));

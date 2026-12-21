@@ -14,6 +14,8 @@ hosting with a web cron.
 - **Resumable**: every uploaded part is recorded. After an error or a killed process the upload continues at the first
   missing part, and the local archive is deleted (optional) only after the parts were checked on the server.
 - **Recorded**: every backup has a run with status, progress, duration, size and error, see [Runs](#runs).
+- **Comments**: note why a backup was made ("before the update to 2.0"). The comment is shown in the history and
+  travels with the archive as `README-BACKUP.txt`.
 - **Rotation** (optional): keeps as many daily, weekly, monthly, quarterly and yearly backups on the WebDAV server as you
   want and deletes the rest, see [Rotation](#rotation-on-the-webdav-server).
 - **No queue**: backups are run by the scheduler, so no queue worker timeout can kill them.
@@ -178,6 +180,7 @@ use Agroezinger\BackupWebdav\Models\BackupRun;
 use Agroezinger\BackupWebdav\Runs\BackupProgress;
 
 BackupWebdav::request(BackupType::Full, by: $user->name);   // e.g. from a button, starts within a minute
+BackupWebdav::request(BackupType::Full, comment: 'Before the update to 2.0');   // optional, see below
 
 $run = BackupRun::latest('id')->first();
 $run->status;                                // requested, dumping, zipping, uploading, completed, failed, aborted, …
@@ -192,6 +195,11 @@ BackupProgress::of($run)->percent;           // exact for uploads, estimated for
   upload then run in separate processes and the upload is spread over as many as it needs. Creating the archive cannot
   be split; if it takes too long, exclude files. One part must fit into the limit too, see `BACKUP_WEBDAV_CHUNK_MB`.
 - **Failed upload**: tried again after 1, 5, 15 and 60 minutes, then mailed. `RunUploader::retry($run)` starts over.
+- **Comment**: optional, at most 255 characters, from the start dialog of the page,
+  `backup-webdav:request --comment="…"` or `request(comment: …)`. It is shown in the history, the details and the list
+  of WebDAV backups, and written into the zip as `README-BACKUP.txt` (application, contents, time, started by, comment),
+  so it stays with the archive even when the history is gone. Encrypted archives encrypt it like every other file.
+  Backups without a comment get no such file.
 - **Direct `backup:run`** (SSH, your own schedule) is recorded too and uploads right away in the same process.
 - **Stale alert**: a daily mail when the last complete backup is too old. It needs the cron itself, so it cannot tell
   you that the cron is down.
@@ -245,7 +253,8 @@ This defines the `create-backup`, `download-backup` and `delete-backup` gates; d
 control. The settings need both `create-backup` and `delete-backup`. No Tailwind `@source` entry is needed. Texts are
 available in English and German (`php artisan vendor:publish --tag=backup-webdav-translations`).
 
-Buttons only request a backup; `backup-webdav:process` starts it within a minute. If nothing happens for three
+Each button opens a small dialog with an optional comment, e.g. "Full backup before the update to 2.0". Buttons only
+request a backup; `backup-webdav:process` starts it within a minute. If nothing happens for three
 minutes, the page points out that the cron is probably not running.
 
 ### Settings
@@ -309,7 +318,7 @@ server, so `backup:clean` is usually not needed. To keep local copies, set `BACK
 
 ## Upgrading
 
-See [CHANGELOG.md](CHANGELOG.md), it lists the steps from 1.x to 2.0.
+See [CHANGELOG.md](CHANGELOG.md), it lists the steps from 1.x to 2.0. From 2.1 to 2.2, run `php artisan migrate`.
 
 ## Testing
 

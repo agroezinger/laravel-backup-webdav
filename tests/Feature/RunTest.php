@@ -74,6 +74,39 @@ it('creates and uploads a requested backup, verified and restorable', function (
     expect($zip->getFromName('data.bin'))->toBe(file_get_contents($this->workDir.'/source/data.bin'));
 });
 
+it('puts the comment into the zip as README-BACKUP.txt', function () {
+    fillSource(10_000);
+
+    BackupWebdav::request(BackupType::Files, by: 'Alex', comment: 'Before the update to 2.0');
+    process();
+    $this->travel(2)->seconds(); // file names have seconds
+    BackupWebdav::request(BackupType::Files); // without a comment: no readme
+    process();
+
+    [$files, $plain] = BackupRun::query()->orderBy('id')->get()->all(); // no WebDAV server: the zips stay local
+    expect($files->hasLocalArchive())->toBeTrue()->and($plain->hasLocalArchive())->toBeTrue();
+
+    $zip = new ZipArchive;
+    $zip->open(Storage::disk('backups')->path($files->path));
+    $readme = $zip->getFromName('README-BACKUP.txt');
+    expect($readme)->toContain('Before the update to 2.0')->toContain('Files only')->toContain('Alex')
+        ->and($zip->getFromName('data.bin'))->not->toBeFalse();
+    $zip->close();
+
+    $zip->open(Storage::disk('backups')->path($plain->path));
+    expect($zip->getFromName('README-BACKUP.txt'))->toBeFalse();
+});
+
+it('keeps the waiting request and takes the newer comment', function () {
+    $run = BackupWebdav::request(BackupType::Full, comment: 'first');
+    expect(BackupWebdav::request(BackupType::Full)->is($run))->toBeTrue()
+        ->and($run->refresh()->comment)->toBe('first')
+        ->and(BackupWebdav::request(BackupType::Full, comment: 'second')->refresh()->comment)->toBe('second');
+
+    Artisan::call('backup-webdav:request', ['--type' => 'database', '--comment' => 'from the console']);
+    expect(BackupRun::query()->where('type', BackupType::Database)->sole()->comment)->toBe('from the console');
+});
+
 it('continues the upload at the first missing part after an error', function () {
     $this->startWebdav();
     fillSource();

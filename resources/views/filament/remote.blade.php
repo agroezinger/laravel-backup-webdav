@@ -25,7 +25,12 @@
                             <li>
                                 <span class="bw-path">{{ $archive['folder'] }}</span>
                                 <span>{{ $archive['time'] }}</span>
-                                <span>{{ $archive['type'] }}</span>
+                                <span>
+                                    {{ $archive['type'] }}
+                                    @if ($archive['comment'] ?? null)
+                                        <em class="bw-comment">{{ $archive['comment'] }}</em>
+                                    @endif
+                                </span>
                                 <span>
                                     {{ $archive['size'] ?? '–' }} · {{ trans_choice('backup-webdav::filament.parts_done', $archive['parts']) }}
                                     @unless ($archive['complete'])

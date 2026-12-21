@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property RunTrigger $trigger
  * @property BackupType $type
  * @property RunStatus $status
+ * @property string|null $comment why it was made, e.g. "before the update to 2.0"; also README-BACKUP.txt in the zip
  * @property RunStatus|null $failed_phase
  * @property array<string, string>|null $phases phase => time it started
  * @property int|null $size_bytes

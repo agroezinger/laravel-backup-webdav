@@ -95,6 +95,22 @@ it('requests a backup and blocks further ones until it is done', function () {
     $page->call('$refresh')->assertSeeHtml('wire:poll.30s')->assertActionEnabled('startFull');
 });
 
+it('takes an optional comment and shows it in the history and the details', function () {
+    Livewire::test(Backups::class)
+        ->callAction('startFull', ['comment' => '  Full backup before the update to 2.0  '])->assertHasNoActionErrors();
+
+    $run = BackupRun::sole();
+    expect($run->comment)->toBe('Full backup before the update to 2.0');
+
+    $run->update(['status' => RunStatus::Completed, 'started_at' => now(), 'finished_at' => now()]);
+    Livewire::test(Backups::class)->assertSee('Full backup before the update to 2.0');
+    Livewire::test(Backups::class)->mountAction(row('details', $run))
+        ->assertMountedActionModalSee(['Comment', 'Full backup before the update to 2.0']);
+
+    Livewire::test(Backups::class)->callAction('startFiles')->assertHasNoActionErrors();
+    expect(BackupRun::query()->latest('id')->first()->comment)->toBeNull();
+});
+
 it('does not block new backups while an upload waits for its next attempt', function () {
     storedRun(['status' => RunStatus::UploadPending, 'finished_at' => null, 'next_attempt_at' => now()->addMinutes(15), 'upload_attempts' => 2, 'error' => 'HTTP 502']);
 

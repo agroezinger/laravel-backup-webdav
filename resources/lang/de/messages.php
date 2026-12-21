@@ -31,4 +31,11 @@ return [
         'zipping' => 'Zip erstellen',
         'storing' => 'Zip ablegen',
     ],
+    'readme' => [
+        'app' => 'Anwendung',
+        'type' => 'Inhalt',
+        'created' => 'Erstellt',
+        'by' => 'Ausgelöst von',
+        'comment' => 'Kommentar',
+    ],
 ];

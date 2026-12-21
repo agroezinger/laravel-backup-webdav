@@ -13,6 +13,7 @@ use RuntimeException;
 use Spatie\Backup\BackupDestination\BackupDestination;
 use Spatie\Backup\Events\BackupHasFailed;
 use Spatie\Backup\Events\BackupWasSuccessful;
+use Spatie\Backup\Tasks\Backup\Manifest;
 use Throwable;
 
 /**
@@ -91,6 +92,16 @@ final class RunRecorder
             $run = $this->run ?? $this->startConsoleRun(BackupType::Full);
             if ($run->status !== $status) { // several databases = several events
                 $run->enter($status);
+            }
+        });
+    }
+
+    /** Only runs with a comment get one; backups started directly have none. */
+    public function addReadme(Manifest $manifest): void
+    {
+        $this->guard(function () use ($manifest) {
+            if ($this->run !== null) {
+                ArchiveReadme::addTo($manifest, $this->run);
             }
         });
     }

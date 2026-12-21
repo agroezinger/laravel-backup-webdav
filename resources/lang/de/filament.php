@@ -89,6 +89,13 @@ return [
         'title' => 'Die Datenbanktabellen fehlen noch',
         'body' => 'Bitte einmal „php artisan migrate“ ausführen.',
     ],
+    'start' => [
+        'heading' => 'Sicherung starten: :type',
+        'submit' => 'Sicherung starten',
+        'comment' => 'Kommentar (optional)',
+        'placeholder' => 'z. B. Volles Backup vor dem Update auf 2026.12.21',
+        'helper' => 'Erscheint im Verlauf und als README-BACKUP.txt in der Zip.',
+    ],
     'requested' => [
         'title' => 'Sicherung angefordert',
         'body' => 'Sie startet innerhalb einer Minute.',
@@ -109,6 +116,7 @@ return [
     'archive_missing' => 'Das Zip liegt nicht mehr auf dem Server.',
     'details' => [
         'heading' => 'Sicherung: :time',
+        'comment' => 'Kommentar',
         'result' => 'Ergebnis',
         'location' => 'Speicherort',
         'finished' => 'Beendet',

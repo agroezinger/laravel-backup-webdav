@@ -21,6 +21,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -81,14 +82,26 @@ class Backups extends Page implements HasTable
             ->label(__("backup-webdav::filament.type.{$type->value}"))
             ->visible(fn () => $this->isInstalled() && Gate::allows('create-backup'))
             ->disabled(fn () => $this->isBlocked())
-            ->action(function () use ($type) {
+            ->modalHeading(__('backup-webdav::filament.start.heading', ['type' => __("backup-webdav::filament.type.{$type->value}")]))
+            ->modalWidth('lg')
+            ->modalSubmitActionLabel(__('backup-webdav::filament.start.submit'))
+            ->closeModalByClickingAway(false)
+            ->schema([
+                Textarea::make('comment')
+                    ->label(__('backup-webdav::filament.start.comment'))
+                    ->placeholder(__('backup-webdav::filament.start.placeholder'))
+                    ->helperText(__('backup-webdav::filament.start.helper'))
+                    ->maxLength(255)
+                    ->rows(2),
+            ])
+            ->action(function (array $data) use ($type) {
                 if ($this->isBlocked()) { // started elsewhere since the page was rendered
                     Notification::make()->warning()->title(__('backup-webdav::messages.already_running'))->send();
 
                     return;
                 }
 
-                BackupWebdav::request($type, by: Filament::getUserName(Filament::auth()->user()));
+                BackupWebdav::request($type, by: Filament::getUserName(Filament::auth()->user()), comment: $data['comment'] ?? null);
                 Notification::make()->success()
                     ->title(__('backup-webdav::filament.requested.title'))
                     ->body(__('backup-webdav::filament.requested.body'))->send();
@@ -128,7 +141,8 @@ class Backups extends Page implements HasTable
                 TextColumn::make('trigger')->label($this->column('trigger'))->visibleFrom('md')
                     ->state(fn (BackupRun $record) => $record->triggered_by ?? __("backup-webdav::filament.trigger.{$record->trigger->value}")),
                 TextColumn::make('type')->label($this->column('type'))->wrap()
-                    ->state(fn (BackupRun $record) => __("backup-webdav::filament.type.{$record->type->value}")),
+                    ->state(fn (BackupRun $record) => __("backup-webdav::filament.type.{$record->type->value}"))
+                    ->description(fn (BackupRun $record) => $record->comment),
                 TextColumn::make('duration')->label($this->column('duration'))->visibleFrom('md')
                     ->state(fn (BackupRun $record) => RunPresenter::duration($record))->placeholder('–'),
                 TextColumn::make('size_bytes')->label($this->column('size'))->visibleFrom('md')

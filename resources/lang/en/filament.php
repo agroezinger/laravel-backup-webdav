@@ -89,6 +89,13 @@ return [
         'title' => 'The database tables are missing',
         'body' => 'Please run "php artisan migrate" once.',
     ],
+    'start' => [
+        'heading' => 'Start backup: :type',
+        'submit' => 'Start backup',
+        'comment' => 'Comment (optional)',
+        'placeholder' => 'e.g. Full backup before the update to 2.0',
+        'helper' => 'Shown in the history and put into the zip as README-BACKUP.txt.',
+    ],
     'requested' => [
         'title' => 'Backup requested',
         'body' => 'It starts within a minute.',
@@ -109,6 +116,7 @@ return [
     'archive_missing' => 'The zip is no longer on the server.',
     'details' => [
         'heading' => 'Backup: :time',
+        'comment' => 'Comment',
         'result' => 'Result',
         'location' => 'Stored on',
         'finished' => 'Finished',

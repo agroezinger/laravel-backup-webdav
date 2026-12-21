@@ -31,4 +31,11 @@ return [
         'zipping' => 'creating the zip',
         'storing' => 'storing the zip',
     ],
+    'readme' => [
+        'app' => 'Application',
+        'type' => 'Contents',
+        'created' => 'Created',
+        'by' => 'Started by',
+        'comment' => 'Comment',
+    ],
 ];

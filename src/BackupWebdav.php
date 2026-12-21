@@ -60,11 +60,25 @@ final class BackupWebdav
 
     /**
      * Request a backup; `backup-webdav:process` runs it within a minute. Returns the waiting run if the same
-     * type is already requested.
+     * type is already requested, with the new comment if one is given.
+     *
+     * @param  string|null  $comment  shown in the history and put into the zip as README-BACKUP.txt
      */
-    public static function request(BackupType $type = BackupType::Full, RunTrigger $trigger = RunTrigger::Manual, ?string $by = null): BackupRun
+    public static function request(BackupType $type = BackupType::Full, RunTrigger $trigger = RunTrigger::Manual, ?string $by = null, ?string $comment = null): BackupRun
     {
-        return BackupRun::query()->where('status', RunStatus::Requested)->where('type', $type)->first()
-            ?? BackupRun::create(['trigger' => $trigger, 'type' => $type, 'status' => RunStatus::Requested, 'triggered_by' => $by]);
+        $comment = mb_substr(trim((string) $comment), 0, 255) ?: null;
+
+        $waiting = BackupRun::query()->where('status', RunStatus::Requested)->where('type', $type)->first();
+        if ($waiting !== null) {
+            if ($comment !== null) {
+                $waiting->update(['comment' => $comment]);
+            }
+
+            return $waiting;
+        }
+
+        return BackupRun::create([
+            'trigger' => $trigger, 'type' => $type, 'status' => RunStatus::Requested, 'triggered_by' => $by, 'comment' => $comment,
+        ]);
     }
 }

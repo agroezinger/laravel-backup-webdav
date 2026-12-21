@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 
 class RequestCommand extends Command
 {
-    protected $signature = 'backup-webdav:request {--type=full : full, database or files}';
+    protected $signature = 'backup-webdav:request {--type=full : full, database or files} {--comment= : why, e.g. "Before the update to 2.0"; also put into the zip}';
 
     protected $description = 'Request a backup; backup-webdav:process runs it within a minute';
 
@@ -22,7 +22,7 @@ class RequestCommand extends Command
             return self::FAILURE;
         }
 
-        BackupWebdav::request($type, RunTrigger::Schedule);
+        BackupWebdav::request($type, RunTrigger::Schedule, comment: $this->option('comment'));
 
         return self::SUCCESS;
     }

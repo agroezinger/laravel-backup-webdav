@@ -30,6 +30,8 @@
     .bw-tier ul { margin: .5rem 0 0 1.5rem; }
     .bw-tier li { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .25rem 1rem; padding: .5rem 0; border-top: 1px solid var(--gray-200); color: var(--gray-950); font-size: .875rem; font-variant-numeric: tabular-nums; }
     .bw-tier .bw-path { font-weight: 500; overflow-wrap: anywhere; }
+    .bw-tier .bw-comment { display: block; color: var(--gray-500); font-style: normal; overflow-wrap: anywhere; }
+    .dark .bw-tier .bw-comment { color: var(--gray-400); }
     .bw-tier b { color: var(--warning-700); font-weight: 600; }
     .dark .bw-tier summary strong, .dark .bw-tier li { color: #fff; }
     .dark .bw-tier summary span, .dark .bw-tier summary::before { color: var(--gray-400); }

@@ -196,6 +196,7 @@ it('rotates after every upload and records where the archive is', function () {
 });
 
 it('knows the type of a backup that was started directly', function (array $options, BackupType $type, string $prefix) {
+    $this->travelTo(now()->setDate(2026, 12, 15)->setTime(12, 0)); // the day of the file names below
     $this->startWebdav();
     rotation(['daily' => 1]);
     file_put_contents($this->workDir.'/source/data.bin', 'x');

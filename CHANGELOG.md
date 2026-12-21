@@ -2,6 +2,15 @@
 
 All notable changes to this package. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.2.0 – 2026-12-21
+
+### Added
+
+- **Comment per backup**: the buttons of the Filament page open a dialog with an optional comment, also
+  `backup-webdav:request --comment="…"` and `BackupWebdav::request(comment: …)`. It is shown in the history, the
+  details, the running backup and the list of WebDAV backups, and written into the zip as `README-BACKUP.txt`.
+  Run `php artisan migrate` (new column `comment`).
+
 ## 2.1.1 – 2026-12-15
 
 ### Fixed
