@@ -35,7 +35,9 @@ final class LocalArchives
             BackupRun::query()
                 ->whereIn('status', [RunStatus::Completed, RunStatus::Failed])
                 ->whereNotNull('path')->whereNull('local_deleted_at')
-                ->orderByDesc('id')->get()->slice($keep)
+                ->orderByDesc('id')->get()
+                ->reject(fn (BackupRun $run) => $run->isProtected()) // extra, they do not count
+                ->slice($keep)
                 ->each(fn (BackupRun $run) => $this->delete($run));
         }
 
@@ -44,6 +46,8 @@ final class LocalArchives
             BackupRun::query()
                 ->whereIn('status', [RunStatus::Completed, RunStatus::Failed, RunStatus::Aborted])
                 ->where(fn ($q) => $q->whereNull('path')->orWhereNotNull('local_deleted_at'))
+                // Still on the WebDAV server and protected, or about to be moved
+                ->where(fn ($q) => $q->whereNull('protection')->orWhereNull('uploaded_at')->orWhereNotNull('remote_deleted_at'))
                 ->where('created_at', '<', now()->subDays($days))
                 ->delete();
         }

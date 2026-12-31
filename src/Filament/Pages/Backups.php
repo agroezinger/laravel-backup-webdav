@@ -8,6 +8,7 @@ use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Filament\Concerns\ConfiguresNavigation;
 use Agroezinger\BackupWebdav\Filament\Concerns\ListsRemoteArchives;
 use Agroezinger\BackupWebdav\Filament\Concerns\ManagesSettings;
+use Agroezinger\BackupWebdav\Filament\Concerns\ProtectsBackups;
 use Agroezinger\BackupWebdav\Filament\RunPresenter;
 use Agroezinger\BackupWebdav\Models\BackupRun;
 use Agroezinger\BackupWebdav\Runs\BackupProgress;
@@ -41,6 +42,7 @@ class Backups extends Page implements HasTable
     use InteractsWithTable;
     use ListsRemoteArchives;
     use ManagesSettings;
+    use ProtectsBackups;
 
     protected string $view = 'backup-webdav::filament.backups';
 
@@ -93,6 +95,7 @@ class Backups extends Page implements HasTable
                     ->helperText(__('backup-webdav::filament.start.helper'))
                     ->maxLength(255)
                     ->rows(2),
+                ...$this->protectionSchema(),
             ])
             ->action(function (array $data) use ($type) {
                 if ($this->isBlocked()) { // started elsewhere since the page was rendered
@@ -101,7 +104,7 @@ class Backups extends Page implements HasTable
                     return;
                 }
 
-                BackupWebdav::request($type, by: Filament::getUserName(Filament::auth()->user()), comment: $data['comment'] ?? null);
+                BackupWebdav::request($type, by: Filament::getUserName(Filament::auth()->user()), comment: $data['comment'] ?? null, protection: $this->protectionFrom($data));
                 Notification::make()->success()
                     ->title(__('backup-webdav::filament.requested.title'))
                     ->body(__('backup-webdav::filament.requested.body'))->send();
@@ -151,13 +154,15 @@ class Backups extends Page implements HasTable
                     ->state(fn (BackupRun $record) => RunPresenter::result($record))
                     ->color(fn (BackupRun $record) => RunPresenter::resultColor($record)),
                 TextColumn::make('location')->label($this->column('location'))->visibleFrom('md')
-                    ->state(fn (BackupRun $record) => RunPresenter::location($record))->placeholder('–'),
+                    ->state(fn (BackupRun $record) => RunPresenter::location($record))->placeholder('–')
+                    ->description(fn (BackupRun $record) => $record->remote_deleted_at === null ? RunPresenter::protection($record->protection()) : null),
             ])
             ->recordActions([
                 ActionGroup::make([
                     $this->detailsAction(),
                     $this->retryUploadAction(),
                     $this->downloadAction(),
+                    $this->protectAction(),
                     $this->deleteLocalAction(),
                 ]),
             ]);
@@ -219,7 +224,9 @@ class Backups extends Page implements HasTable
             ->color('danger')
             // The archive of an unfinished run is still needed for the upload
             ->visible(fn (BackupRun $record) => Gate::allows('delete-backup')
-                && $record->hasLocalArchive() && $record->status->isFinished())
+                && $record->hasLocalArchive() && $record->status->isFinished()
+                // The only copy: the protection has to be removed first
+                && ($record->hasRemoteArchive() || ! $record->isProtected()))
             ->requiresConfirmation()
             ->closeModalByClickingAway(false)
             ->modalDescription(fn (BackupRun $record) => __('backup-webdav::filament.delete_local.'

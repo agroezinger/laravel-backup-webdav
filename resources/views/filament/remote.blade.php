@@ -36,7 +36,13 @@
                                     @unless ($archive['complete'])
                                         <b>{{ __('backup-webdav::filament.remote.incomplete') }}</b>
                                     @endunless
+                                    @if ($archive['protection'] ?? null)
+                                        <em class="bw-comment">{{ $archive['protection'] }}</em>
+                                    @endif
                                 </span>
+                                @if ($archive['complete'])
+                                    <span>{{ ($this->protectRemoteAction)(['archive' => $archive['name']]) }}</span>
+                                @endif
                             </li>
                         @endforeach
                     </ul>

@@ -15,6 +15,8 @@ use Throwable;
  * Sorts the uploaded archives into daily/2026-12-15/, weekly/2026-12-06/, … on the WebDAV server and deletes the expired
  * ones. Each archive is stored once and moves on when it gets older. Directories that become empty are removed.
  *
+ * Protected archives are kept in protected/ and do not count for the tiers, see Protection.
+ *
  * Works from what is really on the server, not from the history. It can be interrupted at any point, the next run
  * finishes the rest. Files that do not carry the name of a backup of this app are never touched.
  */
@@ -42,7 +44,7 @@ final class RemoteRotation
     /**
      * Everything of this app on the server, also without the rotation; changes nothing.
      *
-     * @return list<array{archive: RemoteArchive, complete: bool}> newest first
+     * @return list<array{archive: RemoteArchive, complete: bool, protection: Protection|null}> newest first
      */
     public function archives(?WebdavUploader $webdav = null): array
     {
@@ -53,6 +55,7 @@ final class RemoteRotation
         return array_map(fn (RemoteArchive $archive) => [
             'archive' => $archive,
             'complete' => ! $archive->isPartlyDeleted() && $archive->isComplete($runs->get($archive->name)),
+            'protection' => $this->protection($archive, $runs->get($archive->name)),
         ], array_values($archives));
     }
 
@@ -75,11 +78,15 @@ final class RemoteRotation
             }
             if (in_array($step->action(), ['move', 'keep'], true)) {
                 $this->record($step->archive, ['remote_folder' => $step->folder()]);
+                if ($step->protection === null) {
+                    BackupRun::query()->where('remote_name', $step->archive->name)
+                        ->where('protection', Protection::REMOVED)->update(['protection' => null]);
+                }
             }
         }
 
         foreach ($steps as $step) {
-            if ($step->action() === 'delete') {
+            if ($step->action() === 'delete' && ! $this->protectedMeanwhile($step->archive)) {
                 $this->delete($webdav, $step->archive);
                 $this->record($step->archive, ['remote_deleted_at' => now()]);
             }
@@ -109,13 +116,14 @@ final class RemoteRotation
         $existing = [];
 
         // All tiers, also unused ones: after a change of the settings their archives have to move on
-        $folders = ['', ...array_column(RotationTier::cases(), 'value')];
+        $folders = ['', Protection::DIRECTORY, ...array_column(RotationTier::cases(), 'value')];
         while (($folder = array_shift($folders)) !== null) {
             $entries = $webdav->entries($this->path($webdav, $folder));
 
             // tier/date; version 2.0 stored the archives directly in the tier directory
             if ($folder !== '' && ! str_contains($folder, '/')) {
-                foreach (preg_grep('~^\d{4}-\d\d-\d\d$~', $entries['directories'] ?? []) as $date) {
+                $pattern = $folder === Protection::DIRECTORY ? '~^\d{4}-\d\d-\d\d(_forever|_until-\d{4}-\d\d-\d\d)?$~' : '~^\d{4}-\d\d-\d\d$~';
+                foreach (preg_grep($pattern, $entries['directories'] ?? []) as $date) {
                     $folders[] = $existing[] = $folder.'/'.$date;
                 }
             }
@@ -139,16 +147,24 @@ final class RemoteRotation
     {
         $runs = $this->runs($archives);
         $steps = [];
-        $complete = [];
+        $complete = $expired = [];
         foreach ($archives as $name => $archive) {
             $run = $runs->get($name);
+            $protection = $this->protection($archive, $run);
+            $isProtected = $protection !== null && ! $protection->isExpired();
             // The upload was given up and cannot continue without the local archive
             $abandoned = $run !== null && $run->uploaded_at === null && $run->status->isFinished() && ! $run->hasLocalArchive();
 
-            if ($abandoned || $archive->isPartlyDeleted()) {
+            if ($abandoned || ($archive->isPartlyDeleted() && ! $isProtected)) {
                 $steps[] = new RotationStep($archive, null);
             } elseif ($archive->isComplete($run)) {
-                $complete[$archive->type->value][$name] = $archive->date;
+                if ($isProtected) {
+                    $steps[] = new RotationStep($archive, null, protection: $protection);
+                } elseif ($protection !== null) {
+                    $expired[$name] = $protection;
+                } else {
+                    $complete[$archive->type->value][$name] = $archive->date;
+                }
             } else {
                 $steps[] = new RotationStep($archive, null, skipped: true);
             }
@@ -161,9 +177,30 @@ final class RemoteRotation
             }
         }
 
+        // Deleted instead of sorted in, where they could push out a regular backup. But never the last one there is
+        foreach ($expired as $name => $protection) {
+            $archive = $archives[$name];
+            $newer = array_filter($complete[$archive->type->value] ?? [], fn ($date) => $date > $archive->date);
+            $steps[] = new RotationStep($archive, null, protection: $newer === [] ? $protection : null);
+        }
+
         usort($steps, fn (RotationStep $a, RotationStep $b) => $b->archive->date <=> $a->archive->date);
 
         return $steps;
+    }
+
+    /** What was set last on the page counts, else the directory. */
+    private function protection(RemoteArchive $archive, ?BackupRun $run): ?Protection
+    {
+        return $run?->protection === null ? Protection::fromFolders($archive->directories()) : Protection::parse($run->protection);
+    }
+
+    /** Somebody may have protected it since the rotation started. */
+    private function protectedMeanwhile(RemoteArchive $archive): bool
+    {
+        $protection = Protection::parse(BackupRun::query()->where('remote_name', $archive->name)->value('protection'));
+
+        return $protection !== null && ! $protection->isExpired();
     }
 
     /**

@@ -165,6 +165,33 @@ needed and removed when they are empty.
 - **Failure**: you get a mail, the backup itself is not affected, and the next upload tries again. If any directory cannot
   be listed, nothing is changed.
 
+### Backups that must not be deleted
+
+Several backups on one day count as one, so the nightly backup replaces the one you made before an update. Protect it, for
+a number of days or forever: in the start dialog of the page, later with "Protection" in the history or the list of WebDAV
+backups, or in code:
+
+```php
+use Agroezinger\BackupWebdav\Rotation\Protection;
+
+BackupWebdav::request(comment: 'Before the update to 2.0', protection: Protection::days(30));   // or Protection::forever()
+$run->protect(Protection::forever());   // later; null = back into the normal rotation
+```
+
+```bash
+php artisan backup-webdav:request --comment="Before the update" --keep=30     # or --keep=forever
+```
+
+- **Not part of the rotation**: a protected backup does not count for any tier, the regular backups are kept as if it did
+  not exist. It is moved to `protected/2026-12-31_forever/` or `protected/2026-12-31_until-2027-01-30/` by the next
+  rotation; the protection applies at once.
+- **After the last day** it is deleted, but only when there is a newer regular backup of the same type.
+- **Protection removed**: it takes part in the rotation again, like any other backup of its day.
+- **Without the history**: the directory name counts, so the protection survives a restored database. An archive that you
+  move into `protected/` yourself is kept forever. What was set on the page wins over the directory.
+- **Local archives**: protected ones do not count for `keep_local` and are not deleted by it. After an upload the local
+  copy is still deleted (`delete_local_after_upload`).
+
 The WebDAV user needs permission to list, move and delete. Switch off any other clean-up job for this directory, and give
 each app its own one.
 

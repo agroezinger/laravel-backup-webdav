@@ -2,6 +2,15 @@
 
 All notable changes to this package. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.3.0 – 2026-12-31
+
+### Added
+
+- **Protected backups**: a backup can be kept forever or for a number of days, chosen when starting it, later in the
+  history or the list of WebDAV backups, with `backup-webdav:request --keep=30` (or `--keep=forever`), or with
+  `BackupWebdav::request(protection: Protection::days(30))`. It is stored in `protected/` and does not count for the
+  rotation or `keep_local`. Run `php artisan migrate` (new column `protection`).
+
 ## 2.2.0 – 2026-12-21
 
 ### Added

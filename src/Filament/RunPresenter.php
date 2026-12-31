@@ -5,6 +5,7 @@ namespace Agroezinger\BackupWebdav\Filament;
 use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Models\BackupRun;
+use Agroezinger\BackupWebdav\Rotation\Protection;
 use Agroezinger\BackupWebdav\Runs\BackupProgress;
 use Carbon\CarbonInterface;
 use Filament\Support\Facades\FilamentTimezone;
@@ -140,6 +141,18 @@ final class RunPresenter
         };
 
         return __("backup-webdav::filament.location.{$key}");
+    }
+
+    /** "Protected until 01/30/2027" */
+    public static function protection(?Protection $protection): ?string
+    {
+        return match (true) {
+            $protection === null => null,
+            $protection->until === null => __('backup-webdav::filament.protection.is_forever'),
+            default => __('backup-webdav::filament.protection.'.($protection->isExpired() ? 'is_expired' : 'is_until'), [
+                'date' => Carbon::parse($protection->until)->locale(app()->getLocale())->isoFormat('L'),
+            ]),
+        };
     }
 
     public static function duration(BackupRun $run): ?string

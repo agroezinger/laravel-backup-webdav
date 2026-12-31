@@ -5,6 +5,8 @@ namespace Agroezinger\BackupWebdav\Models;
 use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Enums\RunTrigger;
+use Agroezinger\BackupWebdav\Rotation\Protection;
+use Agroezinger\BackupWebdav\Rotation\RemoteArchive;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property BackupType $type
  * @property RunStatus $status
  * @property string|null $comment why it was made, e.g. "before the update to 2.0"; also README-BACKUP.txt in the zip
+ * @property string|null $protection not to be deleted: "forever", the last day, or "none" = just removed, see Protection
  * @property RunStatus|null $failed_phase
  * @property array<string, string>|null $phases phase => time it started
  * @property int|null $size_bytes
@@ -59,6 +62,41 @@ class BackupRun extends Model
             'local_deleted_at' => 'datetime',
             'remote_deleted_at' => 'datetime',
         ];
+    }
+
+    /** For an archive on the server whose run is no longer in the history. */
+    public static function fromArchive(RemoteArchive $archive): self
+    {
+        $date = $archive->date->setTimezone((string) config('app.timezone', 'UTC'));
+
+        $run = new self([
+            'trigger' => RunTrigger::Console, 'type' => $archive->type, 'status' => RunStatus::Completed,
+            'remote_name' => $archive->name, 'remote_folder' => $archive->directories()[0] ?: null,
+            'path' => $archive->name, 'size_bytes' => $archive->bytes(),
+            'parts_total' => count($archive->parts), 'parts_done' => count($archive->parts),
+            'started_at' => $date, 'finished_at' => $date, 'uploaded_at' => $date, 'local_deleted_at' => $date,
+        ]);
+        $run->created_at = $date;
+        $run->save();
+
+        return $run;
+    }
+
+    /** Null = back into the normal rotation. The archive is moved by the next rotation, but safe from now on. */
+    public function protect(?Protection $protection): void
+    {
+        $this->update(['protection' => $protection?->value() ?? Protection::REMOVED]);
+    }
+
+    /** Also when expired. */
+    public function protection(): ?Protection
+    {
+        return Protection::parse($this->protection);
+    }
+
+    public function isProtected(): bool
+    {
+        return $this->protection()?->isExpired() === false;
     }
 
     public function scopeCreating(Builder $query): void

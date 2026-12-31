@@ -374,3 +374,54 @@ it('hides the list without a WebDAV server', function () {
     config(['backup-webdav.webdav.url' => null]);
     Livewire::test(Backups::class)->call('loadRemote')->assertDontSee('On the WebDAV server');
 });
+
+it('protects a new backup from the start dialog', function (array $data, ?string $stored) {
+    $this->travelTo('2026-12-31 12:00:00');
+    Livewire::test(Backups::class)->callAction('startFull', $data)->assertHasNoActionErrors();
+
+    expect(BackupRun::sole()->protection)->toBe($stored);
+})->with([
+    'none' => [[], null],
+    'days' => [['protection' => 'days', 'protection_days' => 14], '2027-01-14'],
+    'forever' => [['protection' => 'forever'], 'forever'],
+]);
+
+it('rejects an invalid number of days', function (mixed $days) {
+    Livewire::test(Backups::class)->callAction('startFull', ['protection' => 'days', 'protection_days' => $days])->assertHasActionErrors(['protection_days']);
+    expect(BackupRun::query()->exists())->toBeFalse();
+})->with([0, -1, 99999, null]);
+
+it('changes the protection in the history', function () {
+    $run = storedRun();
+    Livewire::test(Backups::class)->callAction(row('protect', $run), ['protection' => 'forever'])->assertNotified('Never deleted')
+        ->assertSee('Never deleted')
+        ->assertActionHidden(row('deleteLocal', $run)); // the only copy
+    expect($run->refresh()->isProtected())->toBeTrue();
+
+    Livewire::test(Backups::class)->callAction(row('protect', $run), ['protection' => 'none']);
+    expect($run->refresh()->isProtected())->toBeFalse();
+
+    Gate::define('delete-backup', fn () => false);
+    Livewire::test(Backups::class)->assertActionHidden(row('protect', $run));
+});
+
+it('protects a WebDAV backup that is not in the history, and nothing else', function () {
+    $this->startWebdav();
+    $dir = $this->workDir.'/dav/backups/app/daily/2026-12-14';
+    (new Filesystem)->ensureDirectoryExists($dir);
+    file_put_contents($dir.'/my-app-2026-12-14-01-00-00.zip.part01', 'x');
+    $protect = fn (string $name) => TestAction::make('protectRemote')->arguments(['archive' => $name]);
+
+    Livewire::test(Backups::class)->call('loadRemote')->callAction($protect('my-app-2020-01-01-01-00-00.zip'), ['protection' => 'forever']);
+    expect(BackupRun::query()->exists())->toBeFalse();
+
+    Livewire::test(Backups::class)->call('loadRemote')->assertSee('Protection')
+        ->callAction($protect('my-app-2026-12-14-01-00-00.zip'), ['protection' => 'forever'])
+        ->call('loadRemote')->assertSee('Never deleted');
+    $run = BackupRun::sole();
+    expect($run->remote_name)->toBe('my-app-2026-12-14-01-00-00.zip')->and($run->isProtected())->toBeTrue()
+        ->and($run->hasRemoteArchive())->toBeTrue()->and($run->hasLocalArchive())->toBeFalse();
+
+    Gate::define('delete-backup', fn () => false);
+    Livewire::test(Backups::class)->call('loadRemote')->assertActionHidden($protect('my-app-2026-12-14-01-00-00.zip'));
+});

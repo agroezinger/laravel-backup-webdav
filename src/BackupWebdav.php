@@ -6,6 +6,7 @@ use Agroezinger\BackupWebdav\Enums\BackupType;
 use Agroezinger\BackupWebdav\Enums\RunStatus;
 use Agroezinger\BackupWebdav\Enums\RunTrigger;
 use Agroezinger\BackupWebdav\Models\BackupRun;
+use Agroezinger\BackupWebdav\Rotation\Protection;
 use Agroezinger\BackupWebdav\Runs\Settings;
 use Agroezinger\BackupWebdav\Scheduling\DailyCatchUp;
 use Carbon\CarbonImmutable;
@@ -60,25 +61,25 @@ final class BackupWebdav
 
     /**
      * Request a backup; `backup-webdav:process` runs it within a minute. Returns the waiting run if the same
-     * type is already requested, with the new comment if one is given.
+     * type is already requested, with the new comment and protection if given.
      *
      * @param  string|null  $comment  shown in the history and put into the zip as README-BACKUP.txt
+     * @param  Protection|null  $protection  keep it out of the rotation: Protection::forever() or Protection::days(30)
      */
-    public static function request(BackupType $type = BackupType::Full, RunTrigger $trigger = RunTrigger::Manual, ?string $by = null, ?string $comment = null): BackupRun
+    public static function request(BackupType $type = BackupType::Full, RunTrigger $trigger = RunTrigger::Manual, ?string $by = null, ?string $comment = null, ?Protection $protection = null): BackupRun
     {
         $comment = mb_substr(trim((string) $comment), 0, 255) ?: null;
 
         $waiting = BackupRun::query()->where('status', RunStatus::Requested)->where('type', $type)->first();
         if ($waiting !== null) {
-            if ($comment !== null) {
-                $waiting->update(['comment' => $comment]);
-            }
+            $waiting->update(array_filter(['comment' => $comment, 'protection' => $protection?->value()]));
 
             return $waiting;
         }
 
         return BackupRun::create([
             'trigger' => $trigger, 'type' => $type, 'status' => RunStatus::Requested, 'triggered_by' => $by, 'comment' => $comment,
+            'protection' => $protection?->value(),
         ]);
     }
 }

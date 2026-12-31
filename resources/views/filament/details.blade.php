@@ -12,6 +12,7 @@
             'comment' => $run->comment,
             'result' => RunPresenter::result($run),
             'location' => RunPresenter::location($run),
+            'protection' => $run->remote_deleted_at === null ? RunPresenter::protection($run->protection()) : null,
             'finished' => $run->finished_at ? RunPresenter::time($run->finished_at) : null,
             'file' => $run->hasLocalArchive() ? $run->path : null,
             'remote' => $run->parts_done > 0 && $run->remote_deleted_at === null
